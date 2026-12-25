@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Preflop Trainer mockups</title>
+<!--
+  Static design reference for DESIGN.md. Not production code.
+  ?screen=home|decide|right|wrong|review|charts|stats   one screen, filling the viewport
+  &inset=1                                              simulate iPhone safe areas (47 / 34)
+  no query                                              all screens side by side
+  Ranges are copied verbatim from startercharts.json. Scores, Elo and accuracy are sample data.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ground:#0D100F; --surface:#161A19; --raised:#222826; --line:#343C39; --edge:#66716D;
+  --ink:#ECEBE5; --muted:#A3ACA8; --dim:#828C88;
+  --light:#F3F1EA; --on-light:#14181A;
+  --raise:#D9962E; --call:#007C86;
+  --spade:#14181A; --heart:#C62F28; --diamond:#1D5FC4; --club:#1B7A3D;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --gutter:16px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--ground);color:var(--ink);font:400 16px/1.4 Archivo,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--light);outline-offset:3px}
+a{color:inherit;text-decoration:none}
+.inset{--sat:47px;--sab:34px}
+.app{height:100dvh;display:flex;flex-direction:column;padding-top:var(--sat);overflow:hidden;max-width:480px;margin:auto;position:relative}
+h1{font-size:22px;font-weight:650;line-height:1.2;letter-spacing:-.01em}
+h2{font-size:15px;font-weight:600;color:var(--muted)}
+.small{font-size:13px;color:var(--muted)}
+
+/* top bar */
+.bar{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 var(--gutter)}
+.bar .count{font-size:15px;font-weight:600}
+.bar .count i{font-style:normal;color:var(--dim);font-weight:400}
+.ico{width:44px;height:44px;display:grid;place-items:center;color:var(--muted)}
+.prog{height:2px;background:var(--raised);margin:0 var(--gutter);flex:none}
+.prog i{display:block;height:100%;background:var(--muted)}
+
+/* table */
+.table{flex:1;min-height:210px;position:relative;margin:12px 12px 0}
+.oval{position:absolute;inset:22px 42px 22px;border-radius:140px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.seat{position:absolute;width:92px;height:44px;transform:translate(-50%,-50%);border-radius:10px;background:var(--raised);
+  display:flex;flex-direction:column;justify-content:center;padding:0 9px;line-height:1.2}
+.seat .r{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;font-weight:650}
+.seat .r span{font-size:13px;font-weight:450;color:var(--muted)}
+.seat .t{font-size:12px;font-stretch:88%;color:var(--muted);white-space:nowrap}
+.seat.fold{background:var(--ground);box-shadow:inset 0 0 0 1px var(--line)}
+.seat.fold .r,.seat.fold .r span,.seat.fold .t{color:var(--dim);font-weight:450}
+.seat.act{box-shadow:inset 0 0 0 1.5px var(--edge)}
+.seat.you{background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--light)}
+.s0{left:50%;top:calc(100% - 22px)} .s1{left:46px;top:69%} .s2{left:46px;top:29%}
+.s3{left:50%;top:22px} .s4{left:calc(100% - 46px);top:29%} .s5{left:calc(100% - 46px);top:69%}
+.bet{position:absolute;transform:translate(-50%,-50%);font-size:14px;font-weight:600;display:flex;gap:5px;align-items:center;white-space:nowrap}
+.bet::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--light)}
+.bet.dead{color:var(--muted);font-weight:450}.bet.dead::before{opacity:.55}
+.b0{left:50%;top:calc(100% - 60px)} .b1{left:128px;top:62%} .b5{left:calc(100% - 126px);top:62%}
+.dealer{position:absolute;left:calc(100% - 106px);top:calc(29% + 6px);width:20px;height:20px;border-radius:50%;background:var(--raised);box-shadow:inset 0 0 0 1px var(--edge);
+  font-size:11px;font-weight:700;display:grid;place-items:center;transform:translate(-50%,-50%)}
+.pot{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;line-height:1.15}
+.pot b{display:block;font-size:22px;font-weight:650}
+.pot span{font-size:13px;color:var(--muted)}
+
+/* cards */
+.hand{display:flex;gap:8px;justify-content:center;margin-top:10px;flex:none}
+.card{width:82px;height:108px;border-radius:9px;background:var(--light);position:relative;color:var(--c)}
+.card b{position:absolute;left:9px;top:4px;font-size:54px;line-height:1;font-weight:700;font-stretch:90%;letter-spacing:-.03em}
+.card svg{position:absolute;right:9px;bottom:9px;width:34px;height:34px}
+.mini{display:inline-flex;gap:3px;vertical-align:middle}
+.mini span{background:var(--light);color:var(--c);border-radius:4px;height:26px;min-width:32px;padding:0 4px;display:inline-flex;align-items:center;justify-content:center;gap:2px;font-weight:700;font-size:15px;line-height:1}
+.mini svg{width:11px;height:11px}
+.S{--c:var(--spade)}.H{--c:var(--heart)}.D{--c:var(--diamond)}.C{--c:var(--club)}
+svg.suit{fill:currentColor}
+@media (min-height:780px){.card{width:94px;height:124px}.card b{font-size:62px}.card svg{width:39px;height:39px}}
+@media (max-height:700px){.card{width:70px;height:88px}.card b{font-size:44px}.card svg{width:27px;height:27px}.table{margin-top:8px}}
+
+/* the line + actions */
+.say{min-height:52px;padding:0 var(--gutter);display:grid;place-items:center;text-align:center;font-size:15px;line-height:1.35;color:var(--muted);flex:none}
+.say b{color:var(--ink);font-weight:600}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 var(--gutter) calc(12px + var(--sab));flex:none}
+.act-btn{height:64px;border-radius:12px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--edge);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:17px;font-weight:650;line-height:1.2;text-align:center}
+.act-btn small{font-size:13px;font-weight:450;color:var(--muted)}
+.act-btn.lit{background:var(--light);color:var(--on-light);box-shadow:none}.act-btn.lit small{color:var(--on-light)}
+.act-btn.off{box-shadow:inset 0 0 0 1px var(--line);background:none;color:var(--dim)}.act-btn.off small{color:var(--dim)}
+.act-btn .tick{display:inline-block;width:15px;height:15px;vertical-align:-1px;margin-right:5px}
+
+/* primary */
+.primary{display:block;width:100%;height:56px;border-radius:12px;background:var(--light);color:var(--on-light);font-size:18px;font-weight:650}
+.quiet{display:block;width:100%;height:48px;color:var(--ink);font-weight:550}
+
+/* sheet */
+.strip{display:grid;grid-template-columns:repeat(6,1fr);padding:8px 10px 10px;flex:1 0 auto;align-content:center;text-align:center;line-height:1.25}
+.strip div{font-size:14px;font-weight:650}.strip div span{display:block;font-size:12px;font-weight:450;color:var(--muted)}
+.strip .x{color:var(--dim);font-weight:450}.strip .x span{color:var(--dim)}
+.sheet{background:var(--surface);border-radius:18px 18px 0 0;flex:0 1 auto;min-height:0;display:flex;flex-direction:column;padding:16px var(--gutter) calc(12px + var(--sab))}
+.sheet .scroll{flex:0 1 auto;min-height:0;overflow:auto;padding:2px;margin:-2px;display:flex;flex-direction:column}
+.verdict{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.verdict p{font-size:14px;color:var(--muted);margin-top:2px}
+.why{font-size:15px;line-height:1.4;margin:8px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(13,1fr);gap:1.5px;width:100%;max-width:358px;margin:0 auto}
+.cell{height:clamp(20px,3vh,25.5px);border-radius:3px;display:grid;place-items:center;font-size:12px;font-stretch:84%;font-weight:500;color:var(--dim);background:var(--ground);line-height:1;padding:0}
+.cell.raise{background:var(--raise);color:var(--on-light);font-weight:700}
+.cell.call{background:var(--call);color:#fff;font-weight:600}
+.cell.me{outline:2.5px solid var(--light);outline-offset:-1px;z-index:1;color:var(--ink);font-weight:700}
+.cell.raise.me{color:var(--on-light)}
+.legend{display:flex;justify-content:center;gap:16px;margin:10px 0 0;font-size:13px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:12px;height:12px;border-radius:3px;background:var(--ground);box-shadow:inset 0 0 0 1px var(--edge)}
+.legend .r i{background:var(--raise);box-shadow:none}.legend .c i{background:var(--call);box-shadow:none}
+.half{font-size:12px;color:var(--dim);text-align:center;margin-top:6px}
+
+@media (max-height:620px){.app:has(.sheet) :is(.bar,.prog,.half){display:none}.cell{height:18.5px}.sheet{padding-top:12px}.why{margin:6px 0 10px}}
+
+/* pages */
+.page{flex:1;min-height:0;overflow:auto;padding:0 var(--gutter)}
+.rating{font-size:72px;line-height:1;font-weight:600;letter-spacing:-.035em;font-stretch:92%}
+.rows{list-style:none;padding:0}
+.rows li{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 0}
+.rows li>div b{display:block;font-weight:550;font-size:16px;line-height:1.3}
+.rows .n{font-size:16px;font-weight:600;white-space:nowrap}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface);border-radius:12px;padding:4px}
+.seg button{height:44px;border-radius:9px;font-size:16px;font-weight:550;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge)}
+.foot{padding:12px var(--gutter);flex:none;display:grid;gap:12px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);height:calc(52px + var(--sab));padding-bottom:var(--sab);border-top:1px solid var(--line);flex:none}
+.tabs a{display:grid;place-items:center;font-size:14px;color:var(--muted);font-weight:500}
+.tabs a[aria-current]{color:var(--ink);font-weight:650}
+.score{display:grid;grid-template-columns:1fr 1fr;margin:4px 0 24px}
+.score b{display:block;font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-.03em}
+.score b i{font-style:normal;color:var(--dim);font-weight:400}
+.hbar{display:grid;grid-template-columns:118px 1fr 40px;align-items:center;gap:10px;font-size:14px;height:30px}
+.hbar div{height:8px}.hbar div i{display:block;height:100%;background:var(--muted);border-radius:0 4px 4px 0}
+.hbar b{text-align:right;font-weight:600}
+.pick{display:flex;gap:6px;overflow:auto;margin:0 calc(var(--gutter)*-1);padding:2px var(--gutter);scrollbar-width:none}
+.pick button{height:44px;padding:0 14px;border-radius:10px;background:var(--surface);color:var(--muted);white-space:nowrap;font-size:15px;flex:none}
+.pick button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--edge);font-weight:600}
+
+/* overview */
+.all{display:flex;flex-wrap:wrap;gap:32px;padding:32px;justify-content:center}
+.all figure{width:390px}.all iframe{width:390px;height:844px;border:1px solid var(--line);border-radius:36px;display:block}
+.all figcaption{margin-bottom:10px;color:var(--muted);font-size:15px}
+
+@media (prefers-reduced-motion:no-preference){
+  .hand .card{animation:deal .16s var(--ease) both}.hand .card+.card{animation-delay:.04s}
+  .sheet.up{animation:up .24s var(--ease) both}
+  @keyframes deal{from{opacity:0;transform:translateY(10px)}}
+  @keyframes up{from{transform:translateY(40%);opacity:0}}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="S" viewBox="0 0 24 24"><path d="M12 1.5C9.6 5.6 2 9.2 2 14.6A4.9 4.9 0 0 0 10.7 17.6C10.5 19.6 9.7 21.3 8 22.5h8c-1.7-1.2-2.5-2.9-2.7-4.9A4.9 4.9 0 0 0 22 14.6C22 9.2 14.4 5.6 12 1.5Z"/></symbol>
+  <symbol id="H" viewBox="0 0 24 24"><path d="M12 22C9.8 18.2 1.6 13.9 1.6 7.9A5.6 5.6 0 0 1 12 5 5.6 5.6 0 0 1 22.4 7.9C22.4 13.9 14.2 18.2 12 22Z"/></symbol>
+  <symbol id="D" viewBox="0 0 24 24"><path d="M12 1.2 20.4 12 12 22.8 3.6 12Z"/></symbol>
+  <symbol id="C" viewBox="0 0 24 24"><path d="M12 1.6a4.8 4.8 0 0 0-3.9 7.6A4.9 4.9 0 1 0 10.7 17C10.5 19.4 9.7 21.3 8 22.5h8c-1.7-1.2-2.5-3.1-2.7-5.5A4.9 4.9 0 1 0 15.900 9.200A4.800 4.800 0 0 0 12 1.600Z"/></symbol>
+</svg>
+<div id="root"></div>
+<script>
+const R='AKQJT98765432';
+const suit=s=>`<svg class="suit" aria-hidden="true"><use href="#${s}"/></svg>`;
+const names={S:'spades',H:'hearts',D:'diamonds',C:'clubs'};
+const card=(r,s)=>`<div class="card ${s}" role="img" aria-label="${r} of ${names[s]}"><b>${r}</b>${suit(s)}</div>`;
+const mini=h=>`<span class="mini">${h.map(([r,s])=>`<span class="${s}">${r}${suit(s)}</span>`).join('')}</span>`;
+const icon={x:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l10 10M14 4L4 14"/></svg>',
+ tick:'<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 8.500l3.700 3.700L13.500 4"/></svg>'};
+
+// small range reader, for the mockup only
+function expand(str){const out=new Set();for(let t of str.split(',').map(s=>s.trim()).filter(Boolean)){
+  const i=c=>R.indexOf(c),name=(a,b,k)=>R[a]+R[b]+k;
+  if(t.includes('-')){const[a,b]=t.split('-');const k=a[2]||'';
+    if(!k)for(let n=i(a[0]);n<=i(b[0]);n++)out.add(name(n,n,''));
+    else for(let n=i(a[1]);n<=i(b[1]);n++)out.add(name(i(a[0]),n,k));}
+  else if(t.endsWith('+')){const k=t[2]==='+'?'':t[2];
+    if(!k)for(let n=0;n<=i(t[0]);n++)out.add(name(n,n,''));
+    else for(let n=i(t[0])+1;n<=i(t[1]);n++)out.add(name(i(t[0]),n,k));}
+  else out.add(t);}return out}
+function grid(raise,call,me){const A=expand(raise),B=expand(call||'');let h='';
+  for(let r=0;r<13;r++)for(let c=0;c<13;c++){const id=r===c?R[r]+R[r]:r<c?R[r]+R[c]+'s':R[c]+R[r]+'o';
+    const a=A.has(id)?'raise':B.has(id)?'call':'';
+    h+=`<div class="cell ${a} ${id===me?'me':''}" title="${id}: ${a||'fold'}">${id.slice(0,2)}</div>`}
+  return `<div class="grid" role="img" aria-label="Range grid">${h}</div>`}
+const legend=(r,c)=>`<div class="legend"><span class="r"><i></i>Raise ${r}%</span>${c?`<span class="c"><i></i>Call ${c}%</span>`:''}<span><i></i>Fold</span></div>`;
+const half='<p class="half">Suited above the diagonal, offsuit below</p>';
+const BBvUTG=['QQ+, AQs+, A5s-A4s, KQs, AKo','JJ-22, AJs-A6s, A3s-A2s, KJs-K9s, Q9s+, J9s+, T8s+, 98s, 87s, 76s, 65s, 54s, AQo-AJo, KQo'];
+const BTN='22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A2o+, K8o+, Q9o+, J9o+, T8o+, 98o';
+
+const bar=(n)=>`<header class="bar"><span class="count">${n} <i>of 20</i></span><button class="ico" aria-label="End session">${icon.x}</button></header><div class="prog"><i style="width:${n*5}%"></i></div>`;
+const seat=(p,cls,pos,stack,type)=>`<div class="seat ${p} ${cls}"><div class="r">${pos}<span>${stack}</span></div><div class="t">${type}</div></div>`;
+const table=`<div class="table"><div class="oval"></div>
+  ${seat('s3','fold','CO','100','Folded')}${seat('s2','fold','HJ','100','Folded')}${seat('s4','fold','BTN','100','Folded')}
+  ${seat('s1','act','UTG','97.5','Regular')}${seat('s5','fold','SB','99.5','Folded')}${seat('s0','you','BB','99','You')}
+  <div class="dealer" aria-label="Dealer">D</div><div class="bet b1">2.5bb</div><div class="bet b5 dead">0.5bb</div><div class="bet b0">1bb</div>
+  <div class="pot"><b>4bb</b><span>pot</span></div></div>`;
+const act=(l,s,c='',t='')=>`<button class="act-btn ${c}"><span>${t}${l}</span>${s?`<small>${s}</small>`:''}</button>`;
+const tabs=c=>`<nav class="tabs">${['Train','Stats','Charts','Settings'].map(t=>`<a href="#" ${t===c?'aria-current="page"':''}>${t}</a>`).join('')}</nav>`;
+
+const screens={
+decide:()=>bar(7)+table+`<div class="hand">${card('A','S')}${card('9','H')}</div>
+  <p class="say"><span><b>UTG raised to 2.5bb.</b> You are in the big blind.</span></p>
+  <div class="acts">${act('Fold')}${act('Call','1.5bb')}${act('Raise','to 11bb')}</div>`,
+right:()=>bar(7)+table+`<div class="hand">${card('A','S')}${card('9','H')}</div>
+  <p class="say"><span><b>Right.</b> A9o is outside the big blind's range against a UTG open.</span></p>
+  <div class="acts">${act('Fold','','lit',icon.tick)}${act('Call','1.5bb','off')}${act('Raise','to 11bb','off')}</div>`,
+wrong:()=>bar(7)+`<div class="strip"><div>UTG<span>2.5bb</span></div><div class="x">HJ<span>fold</span></div><div class="x">CO<span>fold</span></div><div class="x">BTN<span>fold</span></div><div class="x">SB<span>fold</span></div><div>BB<span>you</span></div></div>
+  <section class="sheet up"><div class="scroll"><div class="verdict"><div><h1>Fold was right</h1><p>You called</p></div>${mini([['A','S'],['9','H']])}</div>
+  <p class="why">A9o is outside the big blind's range against a UTG open. The weakest offsuit ace that continues is AJo.</p>
+  ${grid(...BBvUTG,'A9o')}${legend('3.8','14.2')}${half}</div><button class="primary" style="margin-top:12px;flex:none">Next</button></section>`,
+home:()=>`<div class="page" style="display:flex;flex-direction:column"><div style="padding-top:28px"><h2>Spots rating</h2><div class="rating" style="margin:6px 0 8px">1031</div><p class="small">A personal training score, not a real poker rating.</p></div>
+  <div style="margin-top:auto;padding-top:24px"><h2 style="margin-bottom:10px">Weakest areas</h2><ul class="rows">
+  <li><div><b>Big blind facing a UTG open</b><span class="small">Offsuit aces</span></div><span class="n">4 of 11</span></li>
+  <li><div><b>Cutoff facing a button 3-bet</b><span class="small">Suited broadways</span></div><span class="n">5 of 12</span></li>
+  <li><div><b>Small blind first in</b><span class="small">Suited connectors and gappers</span></div><span class="n">9 of 17</span></li></ul></div></div>
+  <div class="foot"><div class="seg"><button aria-pressed="true">Spots</button><button aria-pressed="false">Full hands</button></div><button class="primary">Train</button></div>${tabs('Train')}`,
+review:()=>`<header class="bar"><span class="count">Session review</span><button class="ico" aria-label="Close">${icon.x}</button></header><div class="page">
+  <div class="score"><div><b>16<i> / 20</i></b><span class="small">correct</span></div><div><b>+19</b><span class="small">rating, 1012 to 1031</span></div></div>
+  <h2 style="margin-bottom:10px">Mistakes</h2><ul class="rows">
+  ${[[[['A','S'],['9','H']],'Big blind facing a UTG open','You called. Fold was right.'],[[['K','D'],['T','D']],'Cutoff facing a button 3-bet','You called. Fold was right.'],[[['7','C'],['5','C']],'Small blind first in','You folded. Raise was right.'],[[['J','H'],['J','C']],'Button facing a UTG open','You raised. Call was right.']].map(([h,a,b])=>`<li style="justify-content:flex-start">${mini(h)}<div><b>${a}</b><span class="small">${b}</span></div></li>`).join('')}</ul></div>
+  <div class="foot" style="padding-bottom:calc(8px + var(--sab));gap:4px"><button class="primary">Replay 4 mistakes</button><button class="quiet">Done</button></div>`,
+charts:()=>`<header class="bar"><span class="count">Charts</span></header><div class="page"><div class="pick"><button aria-pressed="true">First in</button><button>Facing an open</button><button>Facing a 3-bet</button><button>Facing a limp</button></div>
+  <div class="seg" style="margin:10px 0 18px">${['UTG','HJ','CO','BTN','SB'].map(p=>`<button aria-pressed="${p==='BTN'}">${p}</button>`).join('')}</div>
+  <h1>Button, first in</h1><p class="small" style="margin:2px 0 14px">Raise to 2.5bb with 43.9% of hands</p>${grid(BTN,'','K9o')}${legend('43.9')}${half}
+  <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px;display:flex;justify-content:space-between"><b style="font-weight:650">K9o</b><span>Raise to 2.5bb</span></div></div>${tabs('Charts')}`,
+stats:()=>{const v=[1000,1008,995,1012,1004,1021,1016,998,1010,1026,1019,1034,1012,1031],W=358,H=120,x=i=>6+i*(W-52)/(v.length-1),y=n=>H-8-(n-985)/60*(H-20);
+  return `<header class="bar"><span class="count">Stats</span></header><div class="page"><div class="seg" style="margin-bottom:20px"><button aria-pressed="true">Spots</button><button aria-pressed="false">Full hands</button></div>
+  <h2>Rating, last 14 sessions</h2><svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;margin:8px 0 22px"><g stroke="var(--line)">${[1000,1030].map(n=>`<path d="M0 ${y(n)}H${W-40}"/>`).join('')}</g>
+  <polyline fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" points="${v.map((n,i)=>x(i)+','+y(n)).join(' ')}"/><circle cx="${x(13)}" cy="${y(1031)}" r="4.500" fill="var(--light)"/>
+  <g fill="var(--muted)" font-size="12"><text x="${W}" y="${y(1000)+4}" text-anchor="end">1000</text></g><text x="${W}" y="${y(1031)+4}" text-anchor="end" fill="var(--ink)" font-size="14" font-weight="650">1031</text></svg>
+  <h2 style="margin-bottom:6px">Accuracy by scenario</h2>${[['First in',86],['Facing an open',74],['Facing a limp',71],['Facing a 3-bet',62],['Squeeze',58]].map(([n,p])=>`<div class="hbar"><span>${n}</span><div><i style="width:${p}%"></i></div><b>${p}%</b></div>`).join('')}
+  <h2 style="margin:22px 0 10px">Most-missed hands</h2><ul class="rows"><li><div><b>A9o</b><span class="small">Big blind facing a UTG open</span></div><span class="n">missed 4 of 5</span></li><li><div><b>KTs</b><span class="small">Cutoff facing a button 3-bet</span></div><span class="n">missed 3 of 4</span></li></ul></div>${tabs('Stats')}`}
+};
+const q=new URLSearchParams(location.search),s=q.get('screen'),root=document.getElementById('root');
+if(q.get('inset'))document.body.classList.add('inset');
+root.innerHTML=screens[s]?`<main class="app">${screens[s]()}</main>`:
+ `<div class="all">${[['home','Home'],['decide','Decision'],['right','Right answer'],['wrong','Wrong answer'],['review','Session review'],['charts','Charts'],['stats','Stats']].map(([k,n])=>`<figure><figcaption>${n}</figcaption><iframe src="?screen=${k}&inset=1" title="${n}"></iframe></figure>`).join('')}</div>`;
+</script>
+</body>
+</html>

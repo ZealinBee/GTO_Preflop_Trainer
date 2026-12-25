@@ -1,0 +1,124 @@
+import { ALL_HANDS, type HandClass } from './cards'
+import { isPosition, type Position } from './positions'
+import { parseRange } from './range'
+
+export const NODES = [
+  'unopened',
+  'facing_limp',
+  'facing_open',
+  'facing_open_and_call',
+  'facing_open_and_3bet',
+  'facing_3bet',
+  'facing_4bet',
+  'facing_jam',
+] as const
+export type Node = (typeof NODES)[number]
+
+export const ACTIONS = ['fold', 'check', 'call', 'raise'] as const
+export type Action = (typeof ACTIONS)[number]
+
+/** `total` is a total in bb, `multiple` multiplies the bet hero faces, `none` means hero cannot raise. */
+export type RaiseSize =
+  | { kind: 'total'; bb: number }
+  | { kind: 'multiple'; times: number }
+  | { kind: 'allin' }
+  | { kind: 'none' }
+
+export interface Chart {
+  id: string
+  node: Node
+  hero: readonly Position[]
+  villain: readonly Position[]
+  raise: RaiseSize
+  defaultAction: Action
+  /** Has an entry for all 169 hands. */
+  actions: ReadonlyMap<HandClass, Action>
+}
+
+/** The JSON shape of one entry in `spots[]`. */
+export interface RawSpot {
+  id: string
+  node: string
+  hero: string[]
+  villain: string[]
+  raiseTo: number | string | null
+  actions: Partial<Record<string, string>>
+  default: string
+}
+
+export interface ChartSet {
+  charts: readonly Chart[]
+  byId(id: string): Chart
+  /** The chart for a spot, or undefined when the set has none. Never guesses. */
+  find(node: Node, hero: Position, villain?: Position): Chart | undefined
+}
+
+const oneOf = <T extends string>(list: readonly T[], text: string): text is T => (list as readonly string[]).includes(text)
+
+function parseRaise(raw: RawSpot['raiseTo'], fail: (why: string) => never): RaiseSize {
+  if (raw === null) return { kind: 'none' }
+  if (raw === 'allin') return { kind: 'allin' }
+  if (typeof raw === 'number') return raw > 0 ? { kind: 'total', bb: raw } : fail(`raiseTo ${raw} is not a size`)
+  const times = /^(\d+(?:\.\d+)?)x$/.exec(raw)?.[1]
+  return times ? { kind: 'multiple', times: Number(times) } : fail(`raiseTo "${raw}" is not a size`)
+}
+
+/** Expands range strings into one action per hand. Rejects a hand listed under two actions. */
+export function expandActions(raw: RawSpot['actions'], defaultAction: Action, label: string): Map<HandClass, Action> {
+  const actions = new Map<HandClass, Action>()
+  for (const [name, text] of Object.entries(raw)) {
+    if (!oneOf(ACTIONS, name)) throw new Error(`${label}: "${name}" is not an action`)
+    for (const hand of parseRange(text ?? '')) {
+      const other = actions.get(hand)
+      if (other) throw new Error(`${label}: ${hand} is under both ${other} and ${name}`)
+      actions.set(hand, name)
+    }
+  }
+  for (const hand of ALL_HANDS) if (!actions.has(hand)) actions.set(hand, defaultAction)
+  return actions
+}
+
+function compileChart(raw: RawSpot): Chart {
+  const fail = (why: string): never => {
+    throw new Error(`Chart ${raw.id}: ${why}`)
+  }
+  const positions = (list: string[]) => list.map((p) => (isPosition(p) ? p : fail(`"${p}" is not a position`)))
+  const node = oneOf(NODES, raw.node) ? raw.node : fail(`"${raw.node}" is not a node`)
+  const defaultAction = oneOf(ACTIONS, raw.default) ? raw.default : fail(`"${raw.default}" is not an action`)
+  const raise = parseRaise(raw.raiseTo, fail)
+  const actions = expandActions(raw.actions, defaultAction, `Chart ${raw.id}`)
+  if (raise.kind === 'none' && [...actions.values()].includes('raise')) fail('has raises but no raise size')
+  return { id: raw.id, node, hero: positions(raw.hero), villain: positions(raw.villain), raise, defaultAction, actions }
+}
+
+export function compileCharts(spots: readonly RawSpot[]): ChartSet {
+  const charts = spots.map(compileChart)
+  const ids = new Map(charts.map((c) => [c.id, c]))
+  if (ids.size !== charts.length) throw new Error('Two charts share an id')
+  return {
+    charts,
+    byId(id) {
+      const chart = ids.get(id)
+      if (!chart) throw new Error(`No chart called "${id}"`)
+      return chart
+    },
+    find(node, hero, villain) {
+      const matches = charts.filter(
+        (c) => c.node === node && c.hero.includes(hero) && (villain ? c.villain.includes(villain) : c.villain.length === 0),
+      )
+      if (matches.length > 1) {
+        throw new Error(`${matches.map((c) => c.id).join(' and ')} both cover ${node}, ${hero} against ${villain ?? 'nobody'}`)
+      }
+      return matches[0]
+    },
+  }
+}
+
+export function actionFor(chart: Chart, hand: HandClass): Action {
+  const action = chart.actions.get(hand)
+  if (!action) throw new Error(`"${hand}" is not a starting hand`)
+  return action
+}
+
+export const handsWith = (chart: Chart, action: Action): HandClass[] =>
+  ALL_HANDS.filter((hand) => chart.actions.get(hand) === action)

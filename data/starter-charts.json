@@ -1,0 +1,916 @@
+{
+ "version": "draft-1",
+ "status": "UNREVIEWED starter charts. Hand-built approximations, not solver output.",
+ "assumptions": {
+  "players": 6,
+  "stackBb": 100,
+  "sbBb": 0.5,
+  "bbBb": 1,
+  "ante": 0,
+  "openBb": 2.5,
+  "sbOpenBb": 3
+ },
+ "spots": [
+  {
+   "id": "rfi_UTG",
+   "node": "unopened",
+   "hero": [
+    "UTG"
+   ],
+   "villain": [],
+   "raiseTo": 2.5,
+   "actions": {
+    "raise": "55+, A2s+, K9s+, Q9s+, J9s+, T9s, ATo+, KJo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 16.6
+   }
+  },
+  {
+   "id": "rfi_HJ",
+   "node": "unopened",
+   "hero": [
+    "HJ"
+   ],
+   "villain": [],
+   "raiseTo": 2.5,
+   "actions": {
+    "raise": "33+, A2s+, K8s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KJo+, QJo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 19.6
+   }
+  },
+  {
+   "id": "rfi_CO",
+   "node": "unopened",
+   "hero": [
+    "CO"
+   ],
+   "villain": [],
+   "raiseTo": 2.5,
+   "actions": {
+    "raise": "22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, 54s, A9o+, KTo+, QTo+, JTo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 26.4
+   }
+  },
+  {
+   "id": "rfi_BTN",
+   "node": "unopened",
+   "hero": [
+    "BTN"
+   ],
+   "villain": [],
+   "raiseTo": 2.5,
+   "actions": {
+    "raise": "22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A2o+, K8o+, Q9o+, J9o+, T8o+, 98o"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 43.9
+   }
+  },
+  {
+   "id": "rfi_SB",
+   "node": "unopened",
+   "hero": [
+    "SB"
+   ],
+   "villain": [],
+   "raiseTo": 3,
+   "actions": {
+    "raise": "22+, A2s+, K3s+, Q5s+, J6s+, T7s+, 96s+, 86s+, 75s+, 65s, 54s, A3o+, K8o+, Q9o+, J9o+, T9o"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 39.7
+   }
+  },
+  {
+   "id": "HJ_vs_UTG_open",
+   "node": "facing_open",
+   "hero": [
+    "HJ"
+   ],
+   "villain": [
+    "UTG"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "99+, ATs+, A5s-A4s, KTs+, AQo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 7.2
+   }
+  },
+  {
+   "id": "CO_vs_UTG_open",
+   "node": "facing_open",
+   "hero": [
+    "CO"
+   ],
+   "villain": [
+    "UTG"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "99+, ATs+, A5s-A4s, KTs+, QJs, AQo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 7.5
+   }
+  },
+  {
+   "id": "CO_vs_HJ_open",
+   "node": "facing_open",
+   "hero": [
+    "CO"
+   ],
+   "villain": [
+    "HJ"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "88+, A9s+, A5s-A4s, KTs+, QTs+, JTs, AJo+, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 10.7
+   }
+  },
+  {
+   "id": "BTN_vs_UTG_open",
+   "node": "facing_open",
+   "hero": [
+    "BTN"
+   ],
+   "villain": [
+    "UTG"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "QQ+, AQs+, A5s-A4s, AKo",
+    "call": "JJ-66, AJs-ATs, KJs+, QJs, JTs, T9s, AQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.5,
+    "call": 5.7
+   }
+  },
+  {
+   "id": "BTN_vs_HJ_open",
+   "node": "facing_open",
+   "hero": [
+    "BTN"
+   ],
+   "villain": [
+    "HJ"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "JJ+, AQs+, A5s-A3s, AQo+",
+    "call": "TT-55, AJs-ATs, KTs+, QTs+, JTs, T9s, 98s, AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 5.1,
+    "call": 7.5
+   }
+  },
+  {
+   "id": "BTN_vs_CO_open",
+   "node": "facing_open",
+   "hero": [
+    "BTN"
+   ],
+   "villain": [
+    "CO"
+   ],
+   "raiseTo": 8,
+   "actions": {
+    "raise": "TT+, AJs+, A5s-A2s, KQs, AQo+",
+    "call": "99-44, ATs-A8s, KJs-KTs, QTs+, JTs, T9s, 98s, 87s, AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 6.5,
+    "call": 7.8
+   }
+  },
+  {
+   "id": "SB_vs_UTG_open",
+   "node": "facing_open",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "UTG"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "TT+, AJs+, A5s-A4s, KJs+, AQo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 6.2
+   }
+  },
+  {
+   "id": "SB_vs_HJ_open",
+   "node": "facing_open",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "HJ"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "99+, ATs+, A5s-A4s, KTs+, QJs, AQo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 7.5
+   }
+  },
+  {
+   "id": "SB_vs_CO_open",
+   "node": "facing_open",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "CO"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "88+, A9s+, A5s-A3s, KTs+, QTs+, JTs, AJo+, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 11.0
+   }
+  },
+  {
+   "id": "SB_vs_BTN_open",
+   "node": "facing_open",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "BTN"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "66+, A7s+, A5s-A2s, K9s+, QTs+, JTs, T9s, ATo+, KJo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 15.2
+   }
+  },
+  {
+   "id": "BB_vs_UTG_open",
+   "node": "facing_open",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "UTG"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "QQ+, AQs+, A5s-A4s, KQs, AKo",
+    "call": "JJ-22, AJs-A6s, A3s-A2s, KJs-K9s, Q9s+, J9s+, T8s+, 98s, 87s, 76s, 65s, 54s, AQo-AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.8,
+    "call": 14.2
+   }
+  },
+  {
+   "id": "BB_vs_HJ_open",
+   "node": "facing_open",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "HJ"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "JJ+, AQs+, A5s-A4s, KJs+, AKo",
+    "call": "TT-22, AJs-A6s, A3s-A2s, KTs-K8s, Q9s+, J9s+, T8s+, 97s+, 87s, 76s, 65s, 54s, AQo-ATo, KJo+, QJo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 4.5,
+    "call": 16.7
+   }
+  },
+  {
+   "id": "BB_vs_CO_open",
+   "node": "facing_open",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "CO"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "TT+, AJs+, A5s-A3s, KJs+, AQo+",
+    "call": "99-22, ATs-A6s, A2s, KTs-K5s, Q8s+, J8s+, T8s+, 97s+, 86s+, 75s+, 65s, 54s, AJo-A9o, KTo+, QTo+, JTo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 6.5,
+    "call": 20.5
+   }
+  },
+  {
+   "id": "BB_vs_BTN_open",
+   "node": "facing_open",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "BTN"
+   ],
+   "raiseTo": 11,
+   "actions": {
+    "raise": "99+, ATs+, A5s-A3s, KTs+, QJs, AQo+",
+    "call": "88-22, A9s-A6s, A2s, K9s-K2s, QTs-Q4s, J7s+, T7s+, 96s+, 85s+, 75s+, 64s+, 53s+, AJo-A4o, K9o+, Q9o+, J9o+, T9o, 98o"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 7.8,
+    "call": 32.1
+   }
+  },
+  {
+   "id": "BB_vs_SB_open",
+   "node": "facing_open",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "SB"
+   ],
+   "raiseTo": 9,
+   "actions": {
+    "raise": "99+, A9s+, A5s-A2s, KTs+, QJs, AJo+, KQo",
+    "call": "88-22, A8s-A6s, K9s-K2s, QTs-Q2s, J4s+, T6s+, 95s+, 85s+, 74s+, 64s+, 53s+, 43s, ATo-A2o, KJo-K5o, Q8o+, J8o+, T8o+, 97o+, 87o"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 10.3,
+    "call": 42.4
+   }
+  },
+  {
+   "id": "early_vs_ip_3bet",
+   "node": "facing_3bet",
+   "hero": [
+    "UTG",
+    "HJ"
+   ],
+   "villain": [
+    "HJ",
+    "CO",
+    "BTN"
+   ],
+   "raiseTo": "2.7x",
+   "actions": {
+    "raise": "KK+, AKs, A5s, AKo",
+    "call": "QQ-TT, AQs-AJs, KQs"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 2.4,
+    "call": 2.3
+   }
+  },
+  {
+   "id": "CO_vs_BTN_3bet",
+   "node": "facing_3bet",
+   "hero": [
+    "CO"
+   ],
+   "villain": [
+    "BTN"
+   ],
+   "raiseTo": "2.7x",
+   "actions": {
+    "raise": "QQ+, AKs, A5s-A4s, AKo",
+    "call": "JJ-88, AQs-ATs, KJs+, QJs, JTs, AQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.2,
+    "call": 4.8
+   }
+  },
+  {
+   "id": "early_vs_blind_3bet",
+   "node": "facing_3bet",
+   "hero": [
+    "UTG",
+    "HJ"
+   ],
+   "villain": [
+    "SB",
+    "BB"
+   ],
+   "raiseTo": "2.2x",
+   "actions": {
+    "raise": "QQ+, AKs, A5s, AKo",
+    "call": "JJ-77, AQs-ATs, KTs+, QJs, JTs, AQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 2.9,
+    "call": 5.6
+   }
+  },
+  {
+   "id": "late_vs_blind_3bet",
+   "node": "facing_3bet",
+   "hero": [
+    "CO",
+    "BTN"
+   ],
+   "villain": [
+    "SB",
+    "BB"
+   ],
+   "raiseTo": "2.2x",
+   "actions": {
+    "raise": "QQ+, AKs, A5s-A4s, AKo",
+    "call": "JJ-55, AQs-A8s, KTs+, QTs+, JTs, T9s, 98s, 87s, AQo-AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.2,
+    "call": 10.1
+   }
+  },
+  {
+   "id": "SB_vs_BB_3bet",
+   "node": "facing_3bet",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "BB"
+   ],
+   "raiseTo": "2.6x",
+   "actions": {
+    "raise": "QQ+, AKs, A5s-A4s, AKo",
+    "call": "JJ-66, AQs-A9s, KTs+, QTs+, JTs, T9s, AQo-AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.2,
+    "call": 8.7
+   }
+  },
+  {
+   "id": "facing_4bet",
+   "node": "facing_4bet",
+   "hero": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": "allin",
+   "actions": {
+    "raise": "KK+, AKs, AKo",
+    "call": "QQ-JJ, AQs, KQs"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 2.1,
+    "call": 1.5
+   }
+  },
+  {
+   "id": "facing_5bet_jam",
+   "node": "facing_jam",
+   "hero": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": null,
+   "actions": {
+    "call": "QQ+, AKs, AKo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "call": 2.6
+   }
+  },
+  {
+   "id": "cold_vs_open_3bet",
+   "node": "facing_open_and_3bet",
+   "hero": [
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": "2.4x",
+   "actions": {
+    "raise": "QQ+, AKs, AKo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 2.6
+   }
+  },
+  {
+   "id": "squeeze_ip",
+   "node": "facing_open_and_call",
+   "hero": [
+    "CO",
+    "BTN"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 12,
+   "actions": {
+    "raise": "TT+, AJs+, A5s-A4s, KQs, AQo+",
+    "call": "99-22, ATs, KJs-KTs, QTs+, JTs, T9s, 98s"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 5.9,
+    "call": 6.0
+   }
+  },
+  {
+   "id": "squeeze_SB",
+   "node": "facing_open_and_call",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 13.5,
+   "actions": {
+    "raise": "TT+, AJs+, A5s-A4s, KQs, AQo+"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 5.9
+   }
+  },
+  {
+   "id": "squeeze_BB",
+   "node": "facing_open_and_call",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 13.5,
+   "actions": {
+    "raise": "JJ+, AQs+, A5s, KQs, AKo",
+    "call": "TT-22, AJs-A6s, A4s-A2s, KJs-K9s, Q9s+, J9s+, T8s+, 97s+, 87s, 76s, 65s, 54s, AQo-AJo, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 3.9,
+    "call": 14.3
+   }
+  },
+  {
+   "id": "iso_early",
+   "node": "facing_limp",
+   "hero": [
+    "HJ",
+    "CO"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 4.5,
+   "actions": {
+    "raise": "77+, A8s+, KTs+, QTs+, JTs, ATo+, KJo+",
+    "call": "66-22"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 12.7,
+    "call": 2.3
+   }
+  },
+  {
+   "id": "iso_BTN",
+   "node": "facing_limp",
+   "hero": [
+    "BTN"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 5,
+   "actions": {
+    "raise": "66+, A2s+, K9s+, Q9s+, J9s+, T9s, A9o+, KTo+, QJo",
+    "call": "55-22, 98s, 87s, 76s"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 18.9,
+    "call": 2.7
+   }
+  },
+  {
+   "id": "iso_SB",
+   "node": "facing_limp",
+   "hero": [
+    "SB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 5.5,
+   "actions": {
+    "raise": "88+, A9s+, KTs+, QJs, AJo+, KQo"
+   },
+   "default": "fold",
+   "checkPct": {
+    "raise": 9.5
+   }
+  },
+  {
+   "id": "iso_BB",
+   "node": "facing_limp",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "UTG",
+    "HJ",
+    "CO",
+    "BTN",
+    "SB",
+    "BB"
+   ],
+   "raiseTo": 5.5,
+   "actions": {
+    "raise": "99+, ATs+, KJs+, QJs, AJo+, KQo"
+   },
+   "default": "check",
+   "checkPct": {
+    "raise": 8.4
+   }
+  }
+ ],
+ "overrides": [
+  {
+   "node": "facing_3bet",
+   "villainProfile": "nit",
+   "actions": {
+    "raise": "KK+",
+    "call": "QQ-TT, AKs-AQs, AKo"
+   },
+   "default": "fold",
+   "reason": "A nit's 3-bet is almost all value."
+  },
+  {
+   "node": "facing_4bet",
+   "villainProfile": "nit",
+   "actions": {
+    "raise": "KK+"
+   },
+   "default": "fold",
+   "reason": "Nit 4-bets are mostly KK+; dead money doesn't rescue QQ or AK."
+  },
+  {
+   "node": "facing_jam",
+   "villainProfile": "nit",
+   "actions": {
+    "call": "KK+"
+   },
+   "default": "fold",
+   "reason": "AK and QQ lack the ~39% equity needed against a KK+ range."
+  },
+  {
+   "node": "facing_3bet",
+   "villainProfile": "loose_passive",
+   "actions": {
+    "raise": "KK+",
+    "call": "QQ-99, AKs-AJs, KQs, AKo"
+   },
+   "default": "fold",
+   "reason": "Passive players rarely 3-bet light, so don't 4-bet bluff."
+  },
+  {
+   "node": "facing_4bet",
+   "villainProfile": "loose_passive",
+   "actions": {
+    "raise": "KK+"
+   },
+   "default": "fold",
+   "reason": "A passive player's 4-bet is extremely strong."
+  },
+  {
+   "node": "facing_jam",
+   "villainProfile": "loose_passive",
+   "actions": {
+    "call": "KK+"
+   },
+   "default": "fold",
+   "reason": "A passive player's all-in is extremely strong."
+  }
+ ],
+ "profiles": {
+  "regular": {
+   "seatWeight": 0.35,
+   "label": "Regular",
+   "behaviour": "Plays the baseline charts."
+  },
+  "nit": {
+   "seatWeight": 0.25,
+   "label": "Nit",
+   "open": "77+, ATs+, KJs+, AQo+",
+   "callOpen": "JJ-22, AQs-AJs, KQs, AQo",
+   "threeBet": "QQ+, AKs, AKo",
+   "callThreeBet": "QQ-JJ, AKs, AKo",
+   "fourBet": "KK+",
+   "callFourBet": "",
+   "jam": "KK+",
+   "callJam": "KK+"
+  },
+  "loose_passive": {
+   "seatWeight": 0.4,
+   "label": "Loose passive",
+   "open": "99+, AJs+, KQs, AQo+",
+   "limp": "88-22, ATs-A2s, KJs-K5s, Q7s+, J7s+, T7s+, 96s+, 86s+, 75s+, 65s, 54s, AJo-A5o, K9o+, Q9o+, J9o+, T9o",
+   "callOpen": "JJ-22, AQs-A2s, K7s+, Q8s+, J8s+, T8s+, 97s+, 87s, 76s, 65s, 54s, AQo-A8o, KTo+, QTo+, JTo",
+   "threeBet": "QQ+, AKs, AKo",
+   "limpCallIso": "88-22, ATs-A2s, KJs-K9s, Q9s+, J9s+, T9s, 98s, 87s, 76s, AJo-A9o, KTo+, QTo+, JTo",
+   "callThreeBet": "JJ-77, AQs-ATs, KJs+, AQo, KQo",
+   "fourBet": "KK+",
+   "callFourBet": "QQ, AKs, AKo",
+   "jam": "KK+",
+   "callJam": "QQ+, AKs, AKo"
+  }
+ },
+ "goldenTests": [
+  {
+   "spot": "rfi_UTG",
+   "hand": "A7o",
+   "expect": "fold"
+  },
+  {
+   "spot": "rfi_BTN",
+   "hand": "K9o",
+   "expect": "raise"
+  },
+  {
+   "spot": "iso_BTN",
+   "hand": "AQo",
+   "expect": "raise"
+  },
+  {
+   "spot": "BB_vs_UTG_open",
+   "hand": "A9o",
+   "expect": "fold"
+  },
+  {
+   "spot": "BB_vs_BTN_open",
+   "hand": "A9o",
+   "expect": "call"
+  },
+  {
+   "spot": "CO_vs_UTG_open",
+   "hand": "KJo",
+   "expect": "fold"
+  },
+  {
+   "spot": "SB_vs_BTN_open",
+   "hand": "AJs",
+   "expect": "raise"
+  },
+  {
+   "spot": "BB_vs_BTN_open",
+   "hand": "76s",
+   "expect": "call"
+  },
+  {
+   "spot": "late_vs_blind_3bet",
+   "hand": "KK",
+   "expect": "raise"
+  },
+  {
+   "spot": "early_vs_ip_3bet",
+   "hand": "AJo",
+   "expect": "fold"
+  },
+  {
+   "spot": "late_vs_blind_3bet",
+   "hand": "JTs",
+   "expect": "call"
+  },
+  {
+   "spot": "squeeze_SB",
+   "hand": "AKo",
+   "expect": "raise"
+  },
+  {
+   "spot": "cold_vs_open_3bet",
+   "hand": "AQo",
+   "expect": "fold"
+  },
+  {
+   "spot": "late_vs_blind_3bet",
+   "hand": "A5s",
+   "expect": "raise"
+  },
+  {
+   "spot": "late_vs_blind_3bet",
+   "hand": "77",
+   "expect": "call"
+  },
+  {
+   "spot": "facing_5bet_jam",
+   "hand": "AKs",
+   "expect": "call"
+  }
+ ]
+}
