@@ -1,11 +1,12 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { use, useEffect, useReducer, useRef, useState, type MouseEvent } from 'react'
+import { use, useEffect, useEffectEvent, useReducer, useRef, useState, type MouseEvent } from 'react'
 import { browser } from 'react-dom'
-import { charts } from '@/charts'
+import { CHART_SET, charts } from '@/charts'
+import { newId, progress } from '@/client/useProgress'
 import { DRILL } from '@/config'
 import type { Action } from '@/engine/charts'
+import { difficultyOf, rate, type Rating } from '@/engine/elo'
 import { explain, situation } from '@/engine/explain'
 import { createRng } from '@/engine/rng'
 import { createSession } from '@/engine/session'
@@ -13,7 +14,7 @@ import type { Spot } from '@/engine/spots'
 import { ActionBar } from './ActionBar'
 import { HeroCards } from './Cards'
 import { Feedback } from './Feedback'
-import { Summary } from './Summary'
+import { Review, type Answer } from './Review'
 import { SpotStrip, Table } from './Table'
 
 /** `?seed=` makes a session repeatable, for tests. */
@@ -22,11 +23,103 @@ function newSeed(): number {
   return seed ? Number(seed) : (crypto.getRandomValues(new Uint32Array(1))[0] as number)
 }
 
-/** Deals random questions, so it only renders in the browser. Nothing is saved until milestone 3. */
-export function Trainer() {
+interface Round {
+  key: string
+  sessionId: string
+  startedAt: string
+  spots: Spot[]
+  isReplay: boolean
+}
+
+interface Result {
+  answers: Answer[]
+  /** The rating just before the first answer, for the change shown in the review. */
+  before: Rating | undefined
+}
+
+function newRound(seed: number): Round {
+  return {
+    key: newId(),
+    sessionId: newId(),
+    startedAt: new Date().toISOString(),
+    spots: createSession(charts, createRng(seed), DRILL.sessionLength, DRILL),
+    isReplay: false,
+  }
+}
+
+/** Runs a session, its review, and any replays. Deals random questions, so it only renders in the browser. */
+export function Trainer({ onLeave }: { onLeave: () => void }) {
   use(browser('Questions are random, so the server has nothing to render.'))
   const [seed, setSeed] = useState(newSeed)
-  return <Drill key={seed} seed={seed} onRestart={() => setSeed((s) => s + 1)} />
+  const [round, setRound] = useState(() => newRound(seed))
+  const [result, setResult] = useState<Result>()
+
+  const start = (next: Round) => {
+    setRound(next)
+    setResult(undefined)
+  }
+
+  if (!result) {
+    return (
+      <Drill
+        key={round.key}
+        round={round}
+        onEnd={(given) => {
+          if (given.answers.length === 0) return onLeave()
+          if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: 'spots', startedAt: round.startedAt, endedAt: new Date().toISOString() })
+          void progress().flush()
+          setResult(given)
+        }}
+      />
+    )
+  }
+
+  const { answers, before } = result
+  const { isReplay } = round
+  const after = before && answers.reduce((r, a) => rate(r, { ...grade(a), isReplay }), before)
+  return (
+    <Review
+      answers={answers}
+      isReplay={isReplay}
+      rating={before && after && !isReplay ? { from: before.elo, to: after.elo } : undefined}
+      onReplay={(spots) => start({ ...round, key: newId(), spots, isReplay: true })}
+      onTrain={() => {
+        setSeed(seed + 1)
+        start(newRound(seed + 1))
+      }}
+      onLeave={onLeave}
+    />
+  )
+}
+
+/** The charts are simplified, so an answer is worth all or nothing. */
+const grade = ({ spot, chosen }: Answer) => ({
+  credit: chosen === spot.correct ? 1 : 0,
+  difficulty: difficultyOf(spot.node, distanceOf(spot)),
+})
+const distanceOf = (spot: Spot) => (Number.isFinite(spot.distance) ? spot.distance : null)
+
+function record({ sessionId, isReplay }: Round, answer: Answer, responseMs: number): void {
+  const { spot, chosen } = answer
+  progress().saveDecision({
+    id: newId(),
+    sessionId,
+    handId: null,
+    createdAt: new Date().toISOString(),
+    mode: 'spots',
+    chartSet: CHART_SET,
+    chartId: spot.chartId,
+    handClass: spot.hand,
+    heroPosition: spot.lineup.hero,
+    villainPosition: spot.lineup.villain ?? null,
+    villainProfile: spot.lineup.villain ? 'regular' : null,
+    chosenAction: chosen,
+    correctAction: spot.correct,
+    ...grade(answer),
+    distance: distanceOf(spot),
+    responseMs: Math.round(responseMs),
+    isReplay,
+  })
 }
 
 /**
@@ -61,23 +154,36 @@ function reduce(state: State, event: Event): State {
   }
 }
 
-function Drill({ seed, onRestart }: { seed: number; onRestart: () => void }) {
-  const router = useRouter()
-  const [spots] = useState(() => createSession(charts, createRng(seed), DRILL.sessionLength, DRILL))
+function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void }) {
+  const { spots } = round
   const [{ phase, answers }, send] = useReducer(reduce, { phase: 'deciding', answers: [] })
   const sheetOpenedAt = useRef(0)
+  const shownAt = useRef(0)
+  /** Stops two taps in one frame from saving the same answer twice. */
+  const answered = useRef(0)
+  const before = useRef<Rating>(undefined)
 
   const index = phase === 'deciding' ? answers.length : answers.length - 1
   const spot = spots[index] as Spot
   const chosen = answers[index]
 
-  const answer = (action: Action) => send({ type: 'answer', action, correct: spot.correct, index })
+  const answer = (action: Action) => {
+    if (phase !== 'deciding' || answered.current > index) return
+    answered.current = index + 1
+    if (index === 0) {
+      before.current = progress().snapshot().ratings?.spots
+      if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: 'spots', startedAt: round.startedAt, endedAt: null })
+    }
+    record(round, { spot, chosen: action }, performance.now() - shownAt.current)
+    send({ type: 'answer', action, correct: spot.correct, index })
+  }
   const next = () => {
     if (phase === 'sheet' && performance.now() - sheetOpenedAt.current < DRILL.nextGuardMs) return
     send({ type: 'next', index, length: spots.length })
   }
 
   useEffect(() => {
+    if (phase === 'deciding') shownAt.current = performance.now()
     if (phase === 'sheet') sheetOpenedAt.current = performance.now()
     if (phase === 'right') {
       const timer = setTimeout(() => send({ type: 'next', index, length: spots.length }), DRILL.rightMs)
@@ -106,17 +212,21 @@ function Drill({ seed, onRestart }: { seed: number; onRestart: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  if (phase === 'over') {
-    return <Summary answers={answers.map((a, i) => ({ spot: spots[i] as Spot, chosen: a }))} onRestart={onRestart} />
-  }
+  const over = phase === 'over'
+  const finish = useEffectEvent(() => 
+    onEnd({ answers: answers.map((chosen, i) => ({ spot: spots[i] as Spot, chosen })), before: before.current }),
+  )
+  useEffect(() => {
+    if (over) finish()
+  }, [over])
+  if (over) return null
 
   const chart = charts.byId(spot.chartId)
   const sheet = phase === 'sheet'
   const { event, rest } = situation(spot)
   const close = (e: MouseEvent) => {
     e.stopPropagation()
-    if (answers.length) send({ type: 'end' })
-    else router.push('/')
+    send({ type: 'end' })
   }
 
   return (

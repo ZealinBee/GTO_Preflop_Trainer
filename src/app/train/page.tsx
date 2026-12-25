@@ -1,10 +1,7 @@
-import { Suspense } from 'react'
-import { Trainer } from '@/components/Trainer'
+import { App } from '@/components/App'
+import { requireUnlocked } from '@/server/auth'
 
-export default function TrainPage() {
-  return (
-    <Suspense fallback={null}>
-      <Trainer />
-    </Suspense>
-  )
+export default async function TrainPage() {
+  await requireUnlocked()
+  return <App />
 }

@@ -47,6 +47,10 @@ async function checkSheetLayout(page: Page) {
   expect(problems).toEqual([])
 }
 
+test.beforeEach(async ({ page }) => {
+  expect((await page.request.post('/api/unlock', { data: { passcode: 'test-passcode' } })).ok()).toBe(true)
+})
+
 test('plays a full session with right and wrong answers', async ({ page }) => {
   const seed = 11
   const spots = sessionFor(seed)
@@ -69,8 +73,25 @@ test('plays a full session with right and wrong answers', async ({ page }) => {
       await sheet.getByRole('button').click()
     }
   }
-  await expect(page.getByTestId('summary')).toContainText(`${20 - mistakes} / 20`)
-  await expect(page.getByTestId('summary').getByRole('listitem')).toHaveCount(mistakes)
+  await expect(page.getByTestId('score')).toContainText(`${20 - mistakes} / 20`)
+  await expect(page.getByTestId('rating-change')).toContainText(/^[+−]?\d+rating, \d+ to \d+$/)
+  await expect(page.getByTestId('review').getByRole('listitem')).toHaveCount(mistakes)
+
+  // Open one mistake and come back.
+  await page.getByTestId('review').getByRole('listitem').first().getByRole('button').click()
+  await expect(page.getByTestId('feedback').getByRole('heading')).toHaveText(/ was right$/)
+  await checkSheetLayout(page)
+  await page.getByRole('button', { name: 'Back to the review' }).click()
+
+  // Replay the mistakes and get them all right.
+  const missed = spots.filter((_, i) => i % 3 === 0)
+  await page.getByRole('button', { name: `Replay ${mistakes} mistakes` }).click()
+  for (const [i, spot] of missed.entries()) {
+    await expect(page.locator('header')).toContainText(`${i + 1} of ${mistakes}`)
+    await page.locator(`[data-action=${spot.correct}]`).click()
+  }
+  await expect(page.getByTestId('review')).toContainText('No mistakes this time.')
+  await expect(page.getByTestId('rating-change')).toHaveCount(0)
   await page.getByRole('button', { name: 'Train again' }).click()
   await expect(page.locator('header')).toContainText('1 of 20')
 })
@@ -121,5 +142,8 @@ test('closing ends the session, and home starts one', async ({ page }) => {
   await page.getByRole('link', { name: 'Train' }).click()
   await page.locator('[data-action=raise], [data-action=call]').first().click()
   await page.getByRole('button', { name: 'End session' }).click()
-  await expect(page.getByTestId('summary')).toContainText('/ 1')
+  await expect(page.getByTestId('score')).toContainText('/ 1')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByTestId('rating')).toHaveText(/^\d{3,4}$/)
 })

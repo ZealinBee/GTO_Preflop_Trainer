@@ -10,7 +10,17 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   use: { baseURL: `http://localhost:${port}`, browserName: 'chromium' },
-  webServer: { command: `npx next build && npx next start -p ${port}`, url: `http://localhost:${port}`, timeout: 180_000 },
+  webServer: {
+    command: `npx next build && npx next start -p ${port}`,
+    url: `http://localhost:${port}/unlock`,
+    timeout: 180_000,
+    env: {
+      DATABASE_URL: 'pglite:memory',
+      APP_PASSCODE: 'test-passcode',
+      SESSION_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      INSECURE_COOKIE: '1',
+    },
+  },
   projects: [
     phone(390, 844), // installed to the home screen
     phone(390, 664), // the same phone in a browser tab

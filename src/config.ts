@@ -14,3 +14,25 @@ export const DRILL = {
   /** Next ignores taps for this long, so a fast second tap cannot skip the lesson. */
   nextGuardMs: 300,
 } as const
+
+/** The personal training score. Difficulty is set by how borderline the hand is, then by the situation. */
+export const ELO = {
+  start: 1000,
+  /** By distance 1, 2 and 3. Anything further uses `far`. */
+  byDistance: [1500, 1250, 1000],
+  far: 700,
+  byNode: {
+    unopened: 0,
+    facing_limp: 50,
+    facing_open: 100,
+    facing_open_and_call: 250,
+    facing_open_and_3bet: 250,
+    facing_3bet: 200,
+    facing_4bet: 200,
+    facing_jam: 200,
+  },
+  /** The rating moves faster for the first `newDecisions` answers. */
+  newDecisions: 30,
+  kNew: 32,
+  k: 16,
+} as const

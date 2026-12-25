@@ -94,9 +94,9 @@ export function Table({ table, hero, profileOf }: Props) {
 }
 
 /** The table folded into one row, in acting order. Shown above the feedback sheet on phones. */
-export function SpotStrip({ table, hero }: Pick<Props, 'table' | 'hero'>) {
+export function SpotStrip({ table, hero, always = false }: Pick<Props, 'table' | 'hero'> & { always?: boolean }) {
   return (
-    <ul className="grid flex-[1_0_auto] grid-cols-6 content-center px-2.5 pt-2 pb-2.5 text-center leading-tight wide:hidden">
+    <ul className={`grid flex-[1_0_auto] grid-cols-6 content-center px-2.5 pt-2 pb-2.5 text-center leading-tight ${always ? '' : 'wide:hidden'}`}>
       {POSITIONS.map((p) => {
         const { folded, committed } = table.seats[p]
         const did = p === hero ? 'you' : folded ? 'fold' : committed > 0 ? `${committed}bb` : 'to act'
