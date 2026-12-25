@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test'
+import data from '../data/starter-charts.json' with { type: 'json' }
+import { DRILL } from '../src/config'
+import { compileCharts } from '../src/engine/charts'
+import { createRng } from '../src/engine/rng'
+import { createSession } from '../src/engine/session'
+
+const charts = compileCharts(data.spots)
+const sessionFor = (seed: number) => createSession(charts, createRng(seed), DRILL.sessionLength, DRILL)
+
+/** No scrolling, nothing cut off, and no seat, bet, pot or card on top of another. */
+async function checkDecisionLayout(page: Page) {
+  const problems = await page.evaluate(() => {
+    const found: string[] = []
+    const root = document.documentElement
+    if (root.scrollWidth > innerWidth) found.push('scrolls sideways')
+    if (root.scrollHeight > innerHeight) found.push('scrolls down')
+    const boxes = [
+      ...document.querySelectorAll('[data-seat], [data-bet], [data-testid=pot], [data-testid=hero-cards] > *, [data-action]'),
+    ].map((el) => ({ name: el.textContent, box: el.getBoundingClientRect() }))
+    boxes.forEach((a, i) => {
+      if (a.box.left < 0 || a.box.right > innerWidth || a.box.top < 0 || a.box.bottom > innerHeight) found.push(`${a.name} is off screen`)
+      for (const b of boxes.slice(i + 1)) {
+        if (a.box.left < b.box.right && b.box.left < a.box.right && a.box.top < b.box.bottom && b.box.top < a.box.bottom)
+          found.push(`${a.name} overlaps ${b.name}`)
+      }
+    })
+    for (const el of document.querySelectorAll('button')) if (el.getBoundingClientRect().height < 44) found.push(`small target ${el.textContent}`)
+    return found
+  })
+  expect(problems).toEqual([])
+}
+
+/** The whole grid is visible without scrolling, at any size. */
+async function checkSheetLayout(page: Page) {
+  await expect(page.getByTestId('grid').getByRole('img')).toHaveCount(169)
+  await page.getByTestId('feedback').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  const problems = await page.evaluate(() => {
+    const found: string[] = []
+    const grid = document.querySelector('[data-testid=grid]')!.getBoundingClientRect()
+    const next = [...document.querySelectorAll('[data-testid=feedback] button')].at(-1)!.getBoundingClientRect()
+    if (grid.top < 0 || grid.bottom > next.top) found.push('grid is cut off')
+    if (next.bottom > innerHeight) found.push('Next is off screen')
+    if (document.documentElement.scrollWidth > innerWidth) found.push('scrolls sideways')
+    return found
+  })
+  expect(problems).toEqual([])
+}
+
+test('plays a full session with right and wrong answers', async ({ page }) => {
+  const seed = 11
+  const spots = sessionFor(seed)
+  await page.goto(`/train?seed=${seed}`)
+
+  let mistakes = 0
+  for (const [i, spot] of spots.entries()) {
+    await expect(page.locator('header')).toContainText(`${i + 1} of 20`)
+    await expect(page.locator('[data-action]')).toHaveCount(spot.legal.length)
+    await checkDecisionLayout(page)
+
+    const wrong = i % 3 === 0 ? spot.legal.find((l) => l.action !== spot.correct) : undefined
+    await page.locator(`[data-action=${wrong?.action ?? spot.correct}]`).click()
+    if (wrong) {
+      mistakes++
+      const sheet = page.getByTestId('feedback')
+      await expect(sheet.getByRole('heading')).toHaveText(new RegExp(`^${spot.correct} was right$`, 'i'))
+      await checkSheetLayout(page)
+      await page.waitForTimeout(DRILL.nextGuardMs)
+      await sheet.getByRole('button').click()
+    }
+  }
+  await expect(page.getByTestId('summary')).toContainText(`${20 - mistakes} / 20`)
+  await expect(page.getByTestId('summary').getByRole('listitem')).toHaveCount(mistakes)
+  await page.getByRole('button', { name: 'Train again' }).click()
+  await expect(page.locator('header')).toContainText('1 of 20')
+})
+
+test('a tap after a right answer stops the clock and explains', async ({ page }) => {
+  const [first] = sessionFor(5)
+  await page.goto('/train?seed=5')
+  await page.locator(`[data-action=${first!.correct}]`).click()
+  await page.getByTestId('hero-cards').click()
+  await expect(page.getByTestId('feedback').getByRole('heading')).toHaveText(/ is right$/)
+  await page.waitForTimeout(DRILL.rightMs + 300)
+  await expect(page.locator('header')).toContainText('1 of 20')
+})
+
+test('Next ignores a fast second tap', async ({ page }) => {
+  const [first] = sessionFor(5)
+  await page.goto('/train?seed=5')
+  await page.locator(`[data-action=${first!.legal.find((l) => l.action !== first!.correct)!.action}]`).click()
+  await page.getByRole('button', { name: 'Next' }).dispatchEvent('click')
+  await expect(page.getByTestId('feedback')).toBeVisible()
+  await page.waitForTimeout(DRILL.nextGuardMs)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.locator('header')).toContainText('2 of 20')
+})
+
+test('works from the keyboard', async ({ page }) => {
+  const spots = sessionFor(8)
+  await page.goto('/train?seed=8')
+  await expect(page.locator('header')).toContainText('1 of 20')
+  const keyFor = (action: string) => (action === 'check' ? 'c' : action[0]!)
+  await page.keyboard.press(keyFor(spots[0]!.legal.find((l) => l.action !== spots[0]!.correct)!.action))
+  await expect(page.getByTestId('feedback')).toBeVisible()
+  await page.waitForTimeout(DRILL.nextGuardMs + 50)
+  await page.keyboard.press(' ')
+  await expect(page.locator('header')).toContainText('2 of 20')
+  await page.keyboard.press(keyFor(spots[1]!.correct))
+  await expect(page.locator('p[aria-live]')).toContainText('Right.')
+  await page.keyboard.press(' ')
+  await expect(page.locator('header')).toContainText('3 of 20')
+})
+
+test('closing ends the session, and home starts one', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/)
+  await page.getByRole('link', { name: 'Train' }).click()
+  await page.getByRole('button', { name: 'End session' }).click()
+  await expect(page).toHaveURL('/')
+  await page.getByRole('link', { name: 'Train' }).click()
+  await page.locator('[data-action=raise], [data-action=call]').first().click()
+  await page.getByRole('button', { name: 'End session' }).click()
+  await expect(page.getByTestId('summary')).toContainText('/ 1')
+})

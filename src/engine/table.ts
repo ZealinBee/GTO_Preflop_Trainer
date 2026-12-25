@@ -8,6 +8,9 @@ export const BB_BB = 1
 /** Amounts are in bb, to one decimal place. Rounding stops floating-point drift such as 21.6000001. */
 export const roundBb = (amount: number): number => Math.round(amount * 10) / 10
 
+/** Chart multipliers give sizes like 21.6bb, which 1c/2c chips cannot make. One cent is 0.5bb. */
+export const roundToChip = (amount: number): number => Math.round(amount * 2) / 2
+
 export interface Seat {
   position: Position
   /** Chips still behind. */
@@ -66,7 +69,7 @@ export function raiseTotal(state: TableState, position: Position, size: RaiseSiz
   const allIn = roundBb(stack + committed)
   if (size.kind === 'none' || allIn <= state.currentBet) return undefined
   if (size.kind === 'allin') return allIn
-  if (size.kind === 'multiple') return Math.min(roundBb(state.currentBet * size.times), allIn)
+  if (size.kind === 'multiple') return Math.min(roundToChip(roundBb(state.currentBet * size.times)), allIn)
   // Chart sizes against a limp assume one limper. Each extra limper adds 1bb.
   const limpers = state.history.some((h) => h.move.type === 'raise')
     ? 0

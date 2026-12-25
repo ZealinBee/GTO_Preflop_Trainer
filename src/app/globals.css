@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+
+/* Tokens from DESIGN.md. Each colour has one meaning: suits on card faces, amber and teal in ranges. */
+@theme {
+  --color-*: initial;
+  --color-ground: #0d100f;
+  --color-surface: #161a19;
+  --color-raised: #222826;
+  --color-line: #343c39;
+  --color-edge: #66716d;
+  --color-ink: #ecebe5;
+  --color-muted: #a3aca8;
+  --color-dim: #828c88;
+  --color-light: #f3f1ea;
+  --color-on-light: #14181a;
+  --color-raise: #d9962e;
+  --color-call: #007c86;
+  --color-white: #fff;
+  --color-spade: #14181a;
+  --color-heart: #c62f28;
+  --color-diamond: #1d5fc4;
+  --color-club: #1b7a3d;
+
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+
+  --ease-settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-deal: deal 160ms var(--ease-settle) both;
+  --animate-rise: rise 240ms var(--ease-settle) both;
+  @keyframes deal {
+    from { opacity: 0; transform: translateY(10px); }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(40%); }
+  }
+}
+
+/* Heights matter more than widths here. See DESIGN.md section 5. */
+@custom-variant tall (@media (min-height: 780px));
+@custom-variant short (@media (max-height: 700px));
+@custom-variant tiny (@media (max-height: 620px));
+@custom-variant wide (@media (min-width: 900px));
+@custom-variant narrow (@media not all and (min-width: 900px));
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+    /* Stops double-tap zoom while leaving pinch zoom alone. */
+    touch-action: manipulation;
+  }
+  button { cursor: pointer; }
+  button, a { touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--color-light); outline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-deal: fade 100ms both;
+    --animate-rise: fade 100ms both;
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+}

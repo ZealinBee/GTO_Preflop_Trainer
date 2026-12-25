@@ -64,13 +64,16 @@ describe('borderlineDistance', () => {
   // UTG opens 55+, A2s+ and ATo+, among others.
   it.each([
     ['ATo', 1], ['A9o', 1], ['A8o', 2], ['A7o', 3], // straight down the ace column
-    ['55', 1], // next to 54s and 54o
-    ['44', 2], // 55 is a diagonal neighbour, so it takes two steps
-    ['AA', 5], // down to A9o
-    ['32o', 5], // three up and two left to 55
+    ['55', 1], ['44', 1], ['22', 3], // pairs step to the next pair
+    ['QQ', 8], ['AA', 10], // the nearest pair that folds is 44
+    ['QJo', 1], // KJo opens, one column to the left
+    ['76o', 6], // four up and two left to T9s, because the pairs beside it do not count
   ])('rfi_UTG: %s is %i away', (hand, distance) =>
     expect(borderlineDistance(charts.byId('rfi_UTG'), hand)).toBe(distance),
   )
+
+  it('is infinite when every pair plays the same way', () =>
+    expect(borderlineDistance(charts.byId('rfi_CO'), '22')).toBe(Infinity))
 
   it('is infinite when the chart has one action', () => {
     const [only] = compileCharts([

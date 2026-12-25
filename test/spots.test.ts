@@ -14,15 +14,15 @@ const cases: [string, Node, Lineup, { pot: number; call: number; raise?: number 
   ['BB against a UTG open', 'facing_open', { hero: 'BB', villain: 'UTG' }, { pot: 4, call: 1.5, raise: 11 }],
   ['BB against an SB open', 'facing_open', { hero: 'BB', villain: 'SB' }, { pot: 4, call: 2, raise: 9 }],
   ['BTN against a CO open', 'facing_open', { hero: 'BTN', villain: 'CO' }, { pot: 4, call: 2.5, raise: 8 }],
-  // 11 + 2.5 + the dead 0.5 small blind; 11 x 2.2
-  ['UTG against a BB 3-bet', 'facing_3bet', { hero: 'UTG', villain: 'BB' }, { pot: 14, call: 8.5, raise: 24.2 }],
-  // 8 + 2.5 + both dead blinds; 8 x 2.7
-  ['CO against a BTN 3-bet', 'facing_3bet', { hero: 'CO', villain: 'BTN' }, { pot: 12, call: 5.5, raise: 21.6 }],
-  ['SB against a BB 3-bet', 'facing_3bet', { hero: 'SB', villain: 'BB' }, { pot: 12, call: 6, raise: 23.4 }],
-  ['BB against a UTG 4-bet', 'facing_4bet', { hero: 'BB', villain: 'UTG' }, { pot: 35.7, call: 13.2, raise: 100 }],
-  ['UTG against a BB all-in', 'facing_jam', { hero: 'UTG', villain: 'BB' }, { pot: 124.7, call: 75.8 }],
-  // 2.5 + 8 + 1.5; 8 x 2.4
-  ['CO cold against UTG and HJ', 'facing_open_and_3bet', { hero: 'CO', villain: 'HJ', third: 'UTG' }, { pot: 12, call: 8, raise: 19.2 }],
+  // 11 + 2.5 + the dead 0.5 small blind; 11 x 2.2 = 24.2, rounded to a whole cent
+  ['UTG against a BB 3-bet', 'facing_3bet', { hero: 'UTG', villain: 'BB' }, { pot: 14, call: 8.5, raise: 24 }],
+  // 8 + 2.5 + both dead blinds; 8 x 2.7 = 21.6
+  ['CO against a BTN 3-bet', 'facing_3bet', { hero: 'CO', villain: 'BTN' }, { pot: 12, call: 5.5, raise: 21.5 }],
+  ['SB against a BB 3-bet', 'facing_3bet', { hero: 'SB', villain: 'BB' }, { pot: 12, call: 6, raise: 23.5 }],
+  ['BB against a UTG 4-bet', 'facing_4bet', { hero: 'BB', villain: 'UTG' }, { pot: 35.5, call: 13, raise: 100 }],
+  ['UTG against a BB all-in', 'facing_jam', { hero: 'UTG', villain: 'BB' }, { pot: 124.5, call: 76 }],
+  // 2.5 + 8 + 1.5; 8 x 2.4 = 19.2
+  ['CO cold against UTG and HJ', 'facing_open_and_3bet', { hero: 'CO', villain: 'HJ', third: 'UTG' }, { pot: 12, call: 8, raise: 19 }],
   ['SB squeeze', 'facing_open_and_call', { hero: 'SB', villain: 'UTG', third: 'BTN' }, { pot: 6.5, call: 2, raise: 13.5 }],
   ['BTN squeeze', 'facing_open_and_call', { hero: 'BTN', villain: 'UTG', third: 'CO' }, { pot: 6.5, call: 2.5, raise: 12 }],
   ['BB against a UTG limp', 'facing_limp', { hero: 'BB', villain: 'UTG' }, { pot: 2.5, call: 0, raise: 5.5 }],
@@ -166,7 +166,8 @@ describe('createSpot', () => {
         !legal.some((l) => l.action === spot.correct) && 'the answer has no button',
         seats.some((s) => s.stack < 0) && 'negative stack',
         Math.abs(seats.reduce((n, s) => n + s.stack, 0) + potOf(table) - 6 * STACK_BB) > 1e-6 && 'chips appeared or vanished',
-        !(spot.distance >= 1 && spot.distance < 25) && 'bad distance',
+        !(spot.distance >= 1) && 'bad distance',
+        legal.some((l) => l.amount !== undefined && !Number.isInteger(l.amount * 2)) && 'a size is not a whole cent',
       ].filter(Boolean)
       for (const { action, amount } of legal) {
         const move = action === 'raise' ? { type: action, to: amount! } : { type: action }

@@ -222,6 +222,8 @@ Use one easing curve: `cubic-bezier(.2, .8, .2, 1)`. No sound, vibration, confet
 
 - **Fold is hidden when checking is free.** In the big blind against a limp, the Fold column stays empty. This is the one exception to never hiding a legal action.
 - **Spots mode shows "Regular" on every opponent.**
+- **Pairs are compared only with pairs** when measuring how borderline a hand is, and unpaired hands only with unpaired hands. The handoff's plain grid distance made QQ borderline because QJo sits beside it.
+- **Raise sizes from a multiplier round to the nearest 0.5bb**, which is one cent at 1c/2c. 21.6bb becomes 21.5bb.
 
 **Still open:** the name and icon. The icon depends on the final name. Until then, use a plain off-white card on the `ground` colour.
 
