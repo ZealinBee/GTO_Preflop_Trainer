@@ -4,9 +4,11 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NEW_RATING, rate } from '../src/engine/elo'
+import { EMPTY_MEMORY, remember } from '../src/engine/memory'
 import type { Db } from '../src/server/db'
 import { LOGIN_LIMIT, tryLogin } from '../src/server/login-limit'
 import { saveProgress } from '../src/server/progress'
+import { readStats } from '../src/server/stats'
 import * as schema from '../src/server/schema'
 import type { DecisionRecord } from '../src/sync'
 import { decision, session, uuid } from './records'
@@ -86,6 +88,50 @@ describe('saveProgress', () => {
     await save([], [session(1, { endedAt })])
     await save([], [session(1)])
     expect((await db.select().from(schema.sessions))[0]!.endedAt?.toISOString()).toBe(endedAt)
+  })
+})
+
+describe('memory', () => {
+  it('matches a replay of the whole history, even when it is long', async () => {
+    const hands = ['K9o', 'A2o', 'T8o', '99', 'K8o', '87s']
+    // A pattern that leaves some hands cleared, some halfway and some just missed.
+    const history = Array.from({ length: 400 }, (_, i) => decision(i + 1, { handClass: hands[(i * 7) % 6]!, credit: (i * 13) % 5 > 1 ? 1 : 0 }))
+    for (let i = 0; i < 400; i += 100) await save(history.slice(i, i + 100))
+    const { memory } = await save([], [])
+    expect(memory).toEqual(history.reduce(remember, EMPTY_MEMORY))
+    expect(Object.keys(memory.misses).length).toBeGreaterThan(0)
+  })
+  it('leaves out replays and full hands', async () =>
+    expect((await save([decision(3, { isReplay: true }), decision(6, { mode: 'hands' })])).memory).toEqual(EMPTY_MEMORY))
+})
+
+describe('readStats', () => {
+  it('is empty at first', async () =>
+    expect(await readStats(db, 'spots')).toMatchObject({ ratings: [], answers: 0, mostMissed: [] }))
+
+  it('adds up answers by scenario, position and hand', async () => {
+    const bb = { chartId: 'BB_vs_UTG_open', heroPosition: 'BB', handClass: 'A9o' } as const
+    await save([
+      ...range(1, 6), // two misses of K9o on the button
+      decision(7, { ...bb, credit: 0 }), decision(8, { ...bb, credit: 0 }), decision(9, { ...bb, credit: 0 }),
+      decision(10, { ...bb, handClass: 'JJ', credit: 1 }),
+      decision(11, { ...bb, credit: 0, isReplay: true }),
+    ])
+    const stats = await readStats(db, 'spots')
+    expect(stats.answers).toBe(10)
+    expect(stats.byNode.find((n) => n.node === 'unopened')).toMatchObject({ right: 4, total: 6 })
+    expect(stats.byNode.find((n) => n.node === 'facing_open')).toMatchObject({ right: 1, total: 4 })
+    expect(stats.byPosition.find((p) => p.position === 'BB')).toMatchObject({ right: 1, total: 4 })
+    expect(stats.mostMissed).toEqual([
+      { chartId: 'BB_vs_UTG_open', handClass: 'A9o', right: 0, total: 3 },
+      { chartId: 'rfi_BTN', handClass: 'K9o', right: 4, total: 6 },
+    ])
+  })
+
+  it('gives the rating at the end of each session, oldest first', async () => {
+    await save(range(1, 10).map((d, i) => ({ ...d, sessionId: uuid(i < 4 ? 901 : 902) })), [session(1), session(2)])
+    const all = await rows()
+    expect((await readStats(db, 'spots')).ratings).toEqual([all[3]!, all[9]!].map((r) => ({ at: r.createdAt.toISOString(), elo: r.eloAfter })))
   })
 })
 

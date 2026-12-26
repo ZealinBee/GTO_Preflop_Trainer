@@ -1,9 +1,11 @@
 import { NEW_RATING, rate, type Rating } from '../engine/elo'
+import { remember, type Memory } from '../engine/memory'
 import { MAX_BATCH, MODES, type DecisionRecord, type Mode, type SessionRecord, type SyncRequest, type SyncResponse } from '../sync'
 
 const QUEUE = { session: 'preflop.queue.session.', decision: 'preflop.queue.decision.' }
 const REJECTED = 'preflop.rejected.'
-const RATINGS = 'preflop.ratings'
+/** The last ratings and memory the server sent. */
+const KNOWN = 'preflop.known'
 
 /** Waits this long after an answer, so quick answers travel together. */
 const BATCH_MS = 3_000
@@ -17,6 +19,8 @@ export class LockedError extends Error {}
 export interface Snapshot {
   /** Undefined until this device has heard from the server once. */
   ratings: Record<Mode, Rating> | undefined
+  /** What past single-spot answers say about where to train next. Also undefined until then. */
+  memory: Memory | undefined
   /** Answers that are only on this device. */
   waiting: number
   /** True when the last try to save failed, so `waiting` is worth mentioning. */
@@ -121,7 +125,7 @@ export class Progress {
       if (rejected.has(value.id)) this.put(REJECTED + value.id, raw)
       if (saved.has(value.id) || rejected.has(value.id)) this.remove(key)
     }
-    this.put(RATINGS, JSON.stringify(reply.ratings))
+    this.put(KNOWN, JSON.stringify({ ratings: reply.ratings, memory: reply.memory }))
   }
 
   private decisions(): Entry<DecisionRecord>[] {
@@ -154,14 +158,16 @@ export class Progress {
   private read(): Snapshot {
     const waiting = this.decisions().map((e) => e.value)
     let ratings: Snapshot['ratings']
+    let memory: Snapshot['memory']
     try {
-      const known = JSON.parse(this.get(RATINGS) ?? 'null') as Record<Mode, Rating> | null
+      const known = JSON.parse(this.get(KNOWN) ?? 'null') as Pick<SyncResponse, 'ratings' | 'memory'> | null
       if (known) {
-        const rated = (mode: Mode) => waiting.filter((d) => d.mode === mode).reduce(rate, known[mode] ?? NEW_RATING)
+        const rated = (mode: Mode) => waiting.filter((d) => d.mode === mode).reduce(rate, known.ratings[mode] ?? NEW_RATING)
         ratings = { spots: rated(MODES[0]), hands: rated(MODES[1]) }
+        memory = waiting.filter((d) => d.mode === 'spots').reduce(remember, known.memory)
       }
     } catch { /* treat a damaged copy as unknown */ }
-    return { ratings, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
+    return { ratings, memory, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
   }
 
   private changed(): void {

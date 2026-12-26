@@ -1,4 +1,4 @@
-import { ALL_HANDS, categoryOf, RANKS, type HandClass, type Rank } from './cards'
+import { ALL_HANDS, categoryOf, RANKS, type HandCategory, type HandClass, type Rank } from './cards'
 import { actionFor, type Action, type Chart, type Node } from './charts'
 import type { Position } from './positions'
 import type { Spot } from './spots'
@@ -45,6 +45,60 @@ function against({ node, lineup: { villain, third } }: Pick<Spot, 'node' | 'line
 export function spotTitle(spot: Pick<Spot, 'node' | 'lineup'>): string {
   const hero = bare(spot.lineup.hero)
   return `${hero.charAt(0).toUpperCase()}${hero.slice(1)}${spot.node === 'unopened' ? ',' : ''} ${against(spot)}`
+}
+
+export const NODE_LABELS: Record<Node, string> = {
+  unopened: 'First in',
+  facing_limp: 'Facing a limp',
+  facing_open: 'Facing an open',
+  facing_open_and_call: 'Open and a call',
+  facing_open_and_3bet: 'Open and a 3-bet',
+  facing_3bet: 'Facing a 3-bet',
+  facing_4bet: 'Facing a 4-bet',
+  facing_jam: 'Facing an all-in',
+}
+
+export const CATEGORY_LABELS: Record<HandCategory, string> = {
+  pair: 'Pairs',
+  suited_ace: 'Suited aces',
+  offsuit_ace: 'Offsuit aces',
+  suited_broadway: 'Suited broadways',
+  offsuit_broadway: 'Offsuit broadways',
+  suited_connector: 'Suited connectors and gappers',
+  other: 'Other hands',
+}
+
+const joinOr = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`)
+
+/** Names a whole chart, which may cover several seats: "Cutoff or button against a blind 3-bet". */
+export function chartTitle({ node, hero, villain }: Pick<Chart, 'node' | 'hero' | 'villain'>): string {
+  const opponent =
+    villain.length === 0 || villain.length > 4 ? '' : villain.every((p) => p === 'SB' || p === 'BB') && villain.length === 2
+      ? 'blind ' : `${joinOr(villain.map(bare))} `
+  const what: Record<Node, string> = {
+    unopened: 'first in',
+    facing_limp: `against a ${opponent}limp`,
+    facing_open: `against ${opponent ? `a ${opponent}open` : 'an open'}`,
+    facing_open_and_call: 'against an open and a call',
+    facing_open_and_3bet: 'against an open and a 3-bet',
+    facing_3bet: `against a ${opponent}3-bet`,
+    facing_4bet: `against a ${opponent}4-bet`,
+    facing_jam: `against ${opponent ? `a ${opponent}all-in` : 'an all-in'}`,
+  }
+  const who = hero.length > 4 ? '' : joinOr(hero.map(bare))
+  const text = who ? `${who}${node === 'unopened' ? ',' : ''} ${what[node]}` : what[node]
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** "Raise to 8bb", "Raise to 2.7x the 3-bet", "Fold". */
+export function actionText(chart: Chart, action: Action): string {
+  if (action !== 'raise') return action.charAt(0).toUpperCase() + action.slice(1)
+  switch (chart.raise.kind) {
+    case 'total': return `Raise to ${chart.raise.bb}bb`
+    case 'multiple': return `Raise to ${chart.raise.times}x the 3-bet`
+    case 'allin': return 'Raise all-in'
+    case 'none': return 'Raise'
+  }
 }
 
 /** Hands of the same type and top card, strongest first: every pair, every suited ace, and so on. */

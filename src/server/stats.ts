@@ -1,0 +1,65 @@
+import { and, desc, eq } from 'drizzle-orm'
+import { charts } from '../charts'
+import { NODES, type Node } from '../engine/charts'
+import { isMistake, questionId, splitId } from '../engine/memory'
+import { POSITIONS, type Position } from '../engine/positions'
+import type { Mode, Stats, Tally } from '../sync'
+import type { Db } from './db'
+import { decisions } from './schema'
+
+/** Accuracy covers recent answers only, so it shows how things are going now. */
+const RECENT_ANSWERS = 500
+const SESSIONS = 30
+const MISSED = 8
+
+function tally<K>(rows: { credit: number }[], keyOf: (i: number) => K): Map<K, Tally> {
+  const totals = new Map<K, Tally>()
+  rows.forEach(({ credit }, i) => {
+    const key = keyOf(i)
+    const t = totals.get(key) ?? { right: 0, total: 0 }
+    totals.set(key, { right: t.right + (isMistake(credit) ? 0 : 1), total: t.total + 1 })
+  })
+  return totals
+}
+
+export async function readStats(db: Db, mode: Mode): Promise<Stats> {
+  const ends = db
+    .selectDistinctOn([decisions.sessionId], { at: decisions.createdAt, elo: decisions.eloAfter })
+    .from(decisions)
+    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false)))
+    .orderBy(decisions.sessionId, desc(decisions.createdAt), desc(decisions.id))
+    .as('ends')
+  const ratings = await db.select().from(ends).orderBy(desc(ends.at)).limit(SESSIONS)
+
+  const rows = await db
+    .select({
+      chartId: decisions.chartId,
+      handClass: decisions.handClass,
+      hero: decisions.heroPosition,
+      credit: decisions.credit,
+    })
+    .from(decisions)
+    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false)))
+    .orderBy(desc(decisions.createdAt), desc(decisions.id))
+    .limit(RECENT_ANSWERS)
+
+  const nodeOf = new Map<string, Node>(charts.charts.map((c) => [c.id, c.node]))
+  const nodes = tally(rows, (i) => nodeOf.get(rows[i]!.chartId))
+  const positions = tally(rows, (i) => rows[i]!.hero as Position)
+  const hands = tally(rows, (i) => questionId(rows[i]!.chartId, rows[i]!.handClass))
+
+  return {
+    ratings: ratings.reverse().map((r) => ({ at: r.at.toISOString(), elo: r.elo })),
+    answers: rows.length,
+    byNode: NODES.map((node) => ({ node, ...(nodes.get(node) ?? { right: 0, total: 0 }) })),
+    byPosition: POSITIONS.map((position) => ({ position, ...(positions.get(position) ?? { right: 0, total: 0 }) })),
+    mostMissed: [...hands]
+      .filter(([, t]) => t.right < t.total)
+      .sort(([, a], [, b]) => b.total - b.right - (a.total - a.right) || a.right / a.total - b.right / b.total)
+      .slice(0, MISSED)
+      .map(([id, t]) => {
+        const [chartId, handClass] = splitId(id)
+        return { chartId, handClass, ...t }
+      }),
+  }
+}

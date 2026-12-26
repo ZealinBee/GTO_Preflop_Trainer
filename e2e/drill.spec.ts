@@ -2,11 +2,19 @@ import { expect, test, type Page } from '@playwright/test'
 import data from '../data/starter-charts.json' with { type: 'json' }
 import { DRILL } from '../src/config'
 import { compileCharts } from '../src/engine/charts'
+import { NEW_RATING } from '../src/engine/elo'
+import { EMPTY_MEMORY } from '../src/engine/memory'
+import { createPicker } from '../src/engine/picker'
 import { createRng } from '../src/engine/rng'
-import { createSession } from '../src/engine/session'
 
 const charts = compileCharts(data.spots)
-const sessionFor = (seed: number) => createSession(charts, createRng(seed), DRILL.sessionLength, DRILL)
+/** The questions the app will ask for a seed, when `right` says which ones are answered correctly. */
+const sessionFor = (seed: number, right: (i: number) => boolean = () => true) => {
+  const start = { length: DRILL.sessionLength, memory: EMPTY_MEMORY, rating: NEW_RATING }
+  const picker = createPicker(charts, createRng(seed), start, DRILL)
+  for (let i = 0; i < picker.length; i++) picker.answer(right(i) ? 1 : 0)
+  return picker.spots
+}
 
 /** No scrolling, nothing cut off, and no seat, bet, pot or card on top of another. */
 async function checkDecisionLayout(page: Page) {
@@ -53,7 +61,7 @@ test.beforeEach(async ({ page }) => {
 
 test('plays a full session with right and wrong answers', async ({ page }) => {
   const seed = 11
-  const spots = sessionFor(seed)
+  const spots = sessionFor(seed, (i) => i % 3 !== 0)
   await page.goto(`/train?seed=${seed}`)
 
   let mistakes = 0
@@ -118,7 +126,7 @@ test('Next ignores a fast second tap', async ({ page }) => {
 })
 
 test('works from the keyboard', async ({ page }) => {
-  const spots = sessionFor(8)
+  const spots = sessionFor(8, (i) => i > 0)
   await page.goto('/train?seed=8')
   await expect(page.locator('header')).toContainText('1 of 20')
   const keyFor = (action: string) => (action === 'check' ? 'c' : action[0]!)
@@ -136,10 +144,10 @@ test('works from the keyboard', async ({ page }) => {
 test('closing ends the session, and home starts one', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/)
-  await page.getByRole('link', { name: 'Train' }).click()
+  await page.getByTestId('train').click()
   await page.getByRole('button', { name: 'End session' }).click()
   await expect(page).toHaveURL('/')
-  await page.getByRole('link', { name: 'Train' }).click()
+  await page.getByTestId('train').click()
   await page.locator('[data-action=raise], [data-action=call]').first().click()
   await page.getByRole('button', { name: 'End session' }).click()
   await expect(page.getByTestId('score')).toContainText('/ 1')

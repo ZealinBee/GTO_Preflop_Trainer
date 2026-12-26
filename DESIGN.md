@@ -168,13 +168,13 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Home.** The rating is at the top, with "A personal training score, not a real poker rating." under it. The three weakest areas come next, and each opens its chart. The mode switch and Train sit in the thumb zone above the tab bar. Before there is any history, the weak-areas space reads: "Your weakest areas appear here after your first session."
 
-**Tab bar.** Train, Stats, Charts, Settings, as text only. Hidden during a session and its review.
+**Tab bar.** Train, Stats and Charts, as text only. Settings joins with milestone 6. Hidden during a session and its review.
 
 **Session review.** Score and rating change, then every mistake as cards, spot, what you did and what was right. Tapping a row opens the feedback sheet for it. The main button is "Replay 4 mistakes", and "Done" returns Home. With no mistakes, the space reads "No mistakes this session." and the main button is "Train again".
 
 **Stats.** Rating line, accuracy by scenario, accuracy by position, most-missed hands. All marks are neutral, because amber and teal already mean actions. Scenarios with fewer than 5 answers show "Not enough yet" instead of a percentage.
 
-**Charts.** Choose a scenario, then your position, then the opponent if there is one. Tapping a cell shows that hand and its action below the grid.
+**Charts.** Choose a scenario, then your position, then the opponent if there is one. Tapping a cell shows that hand and its action above the grid, so it stays on screen in a browser tab and out from under your finger.
 
 **Settings.** One plain list. While the charts are unreviewed, "Draft charts, not yet reviewed" is the first row. Without a solver set, the solver option is disabled and reads "Import a solver set to use this mode."
 
@@ -207,7 +207,7 @@ Use one easing curve: `cubic-bezier(.2, .8, .2, 1)`. No sound, vibration, confet
 - Reasons state facts from the chart. They never scold or congratulate.
 - Read cards out in full ("Ace of spades"), and announce the result and reason to screen readers.
 - Every grid cell has a label such as "A9 offsuit, fold".
-- All touch targets are at least 44px, and actions are 64px. Chart cells are the exception: on the Charts screen, let a finger drag across the grid and update the hand below it.
+- All touch targets are at least 44px, and actions are 64px. Chart cells are the exception: on the Charts screen, let a finger drag across the grid and update the hand above it.
 - Keyboard focus is a 2px `light` outline.
 
 ## 11. Changes to the handoff, and decisions
@@ -223,6 +223,7 @@ Use one easing curve: `cubic-bezier(.2, .8, .2, 1)`. No sound, vibration, confet
 - **Fold is hidden when checking is free.** In the big blind against a limp, the Fold column stays empty. This is the one exception to never hiding a legal action.
 - **Spots mode shows "Regular" on every opponent.**
 - **Pairs are compared only with pairs** when measuring how borderline a hand is, and unpaired hands only with unpaired hands. The handoff's plain grid distance made QQ borderline because QJo sits beside it.
+- **Spots starts at a rating of 1000**, as the handoff says.
 - **Raise sizes from a multiplier round to the nearest 0.5bb**, which is one cent at 1c/2c. 21.6bb becomes 21.5bb.
 
 **Still open:** the name and icon. The icon depends on the final name. Until then, use a plain off-white card on the `ground` colour.

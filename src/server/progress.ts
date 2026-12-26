@@ -1,5 +1,6 @@
-import { and, asc, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { NEW_RATING, rate, type Rating } from '../engine/elo'
+import { EMPTY_MEMORY, RECENT, remember, type Memory } from '../engine/memory'
 import { decisionSchema, MODES, sessionSchema, type DecisionRecord, type Mode, type SessionRecord, type SyncResponse } from '../sync'
 import type { Db } from './db'
 import { decisions, sessions } from './schema'
@@ -41,6 +42,26 @@ async function recompute(db: Db, mode: Mode, from: Date): Promise<void> {
     update decisions set elo_before = v.before, elo_after = v.after
     from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as v(id uuid, before float8, after float8)
     where decisions.id = v.id`)
+}
+
+/** Enough recent answers per question to rebuild the memory exactly, however long the history gets. */
+async function memoryOf(db: Db, mode: Mode): Promise<Memory> {
+  const ranked = db
+    .select({
+      id: decisions.id,
+      createdAt: decisions.createdAt,
+      chartId: decisions.chartId,
+      handClass: decisions.handClass,
+      credit: decisions.credit,
+      isReplay: decisions.isReplay,
+      age: sql<number>`row_number() over (partition by ${decisions.chartId}, ${decisions.handClass}
+        order by ${decisions.createdAt} desc, ${decisions.id} desc)`.as('age'),
+    })
+    .from(decisions)
+    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false)))
+    .as('ranked')
+  const rows = await db.select().from(ranked).where(lte(ranked.age, RECENT)).orderBy(asc(ranked.createdAt), asc(ranked.id))
+  return rows.reduce(remember, EMPTY_MEMORY)
 }
 
 /** Saves a batch from the phone and returns what is stored. Safe to repeat with the same items. */
@@ -97,6 +118,7 @@ export async function saveProgress(db: Db, input: { sessions: unknown[]; decisio
       saved: [...goodSessions.map((s) => s.id), ...stored.map((d) => d.id)],
       rejected: rejected.filter(Boolean),
       ratings: { spots: await ratingBefore(tx, 'spots'), hands: await ratingBefore(tx, 'hands') },
+      memory: await memoryOf(tx, 'spots'),
     }
   })
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LockedError, Progress, type StorageLike } from '../src/client/progress'
 import { NEW_RATING, rate, type Rating } from '../src/engine/elo'
+import { EMPTY_MEMORY, remember } from '../src/engine/memory'
 import type { DecisionRecord, SyncRequest, SyncResponse } from '../src/sync'
 import { at, decision, session } from './records'
 
@@ -28,8 +29,9 @@ class FakeServer {
     if (!this.online) throw new Error('offline')
     for (const d of decisions) this.stored.set(d.id, d)
     if (this.loseReply) throw new Error('the reply was lost')
-    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING } }
+    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING }, memory: this.memory() }
   }
+  memory = () => [...this.stored.values()].reduce(remember, EMPTY_MEMORY)
   rating = (): Rating => [...this.stored.values()].reduce(rate, NEW_RATING)
 }
 
@@ -66,6 +68,7 @@ describe('Progress', () => {
     expect(second.snapshot().waiting).toBe(7)
     // The rating is right before the server has heard of these answers.
     expect(second.snapshot().ratings?.spots).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => decision(n)).reduce(rate, NEW_RATING))
+    expect(second.snapshot().memory).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => decision(n)).reduce(remember, EMPTY_MEMORY))
     await second.flush()
     server.online = true
     await vi.advanceTimersByTimeAsync(60_000)
@@ -116,7 +119,7 @@ describe('Progress', () => {
 
   it('sets rejected answers aside without losing them', async () => {
     const p = new Progress(storage, async ({ decisions }) => ({
-      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING },
+      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY,
     }))
     p.saveDecision(decision(1))
     await p.flush()

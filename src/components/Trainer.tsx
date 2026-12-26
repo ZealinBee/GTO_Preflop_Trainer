@@ -6,10 +6,11 @@ import { CHART_SET, charts } from '@/charts'
 import { newId, progress } from '@/client/useProgress'
 import { DRILL } from '@/config'
 import type { Action } from '@/engine/charts'
-import { difficultyOf, rate, type Rating } from '@/engine/elo'
+import { difficultyOf, NEW_RATING, rate, type Rating } from '@/engine/elo'
 import { explain, situation } from '@/engine/explain'
+import { EMPTY_MEMORY } from '@/engine/memory'
+import { createPicker, replayOf, type SpotSource } from '@/engine/picker'
 import { createRng } from '@/engine/rng'
-import { createSession } from '@/engine/session'
 import type { Spot } from '@/engine/spots'
 import { ActionBar } from './ActionBar'
 import { HeroCards } from './Cards'
@@ -17,9 +18,11 @@ import { Feedback } from './Feedback'
 import { Review, type Answer } from './Review'
 import { SpotStrip, Table } from './Table'
 
-/** `?seed=` makes a session repeatable, for tests. */
+/** `?seed=` makes a session repeatable, for tests. It also leaves history out of the choice of questions. */
+const fixedSeed = () => new URLSearchParams(window.location.search).get('seed')
+
 function newSeed(): number {
-  const seed = new URLSearchParams(window.location.search).get('seed')
+  const seed = fixedSeed()
   return seed ? Number(seed) : (crypto.getRandomValues(new Uint32Array(1))[0] as number)
 }
 
@@ -27,7 +30,7 @@ interface Round {
   key: string
   sessionId: string
   startedAt: string
-  spots: Spot[]
+  source: SpotSource
   isReplay: boolean
 }
 
@@ -38,11 +41,13 @@ interface Result {
 }
 
 function newRound(seed: number): Round {
+  const { memory = EMPTY_MEMORY, ratings } = progress().snapshot()
+  const start = fixedSeed() ? { memory: EMPTY_MEMORY, rating: NEW_RATING } : { memory, rating: ratings?.spots ?? NEW_RATING }
   return {
     key: newId(),
     sessionId: newId(),
     startedAt: new Date().toISOString(),
-    spots: createSession(charts, createRng(seed), DRILL.sessionLength, DRILL),
+    source: createPicker(charts, createRng(seed), { length: DRILL.sessionLength, ...start }, DRILL),
     isReplay: false,
   }
 }
@@ -82,7 +87,7 @@ export function Trainer({ onLeave }: { onLeave: () => void }) {
       answers={answers}
       isReplay={isReplay}
       rating={before && after && !isReplay ? { from: before.elo, to: after.elo } : undefined}
-      onReplay={(spots) => start({ ...round, key: newId(), spots, isReplay: true })}
+      onReplay={(spots) => start({ ...round, key: newId(), source: replayOf(spots), isReplay: true })}
       onTrain={() => {
         setSeed(seed + 1)
         start(newRound(seed + 1))
@@ -155,7 +160,7 @@ function reduce(state: State, event: Event): State {
 }
 
 function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void }) {
-  const { spots } = round
+  const { spots, length } = round.source
   const [{ phase, answers }, send] = useReducer(reduce, { phase: 'deciding', answers: [] })
   const sheetOpenedAt = useRef(0)
   const shownAt = useRef(0)
@@ -174,26 +179,28 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
       before.current = progress().snapshot().ratings?.spots
       if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: 'spots', startedAt: round.startedAt, endedAt: null })
     }
-    record(round, { spot, chosen: action }, performance.now() - shownAt.current)
+    const given = { spot, chosen: action }
+    record(round, given, performance.now() - shownAt.current)
+    round.source.answer(grade(given).credit)
     send({ type: 'answer', action, correct: spot.correct, index })
   }
   const next = () => {
     if (phase === 'sheet' && performance.now() - sheetOpenedAt.current < DRILL.nextGuardMs) return
-    send({ type: 'next', index, length: spots.length })
+    send({ type: 'next', index, length })
   }
 
   useEffect(() => {
     if (phase === 'deciding') shownAt.current = performance.now()
     if (phase === 'sheet') sheetOpenedAt.current = performance.now()
     if (phase === 'right') {
-      const timer = setTimeout(() => send({ type: 'next', index, length: spots.length }), DRILL.rightMs)
+      const timer = setTimeout(() => send({ type: 'next', index, length }), DRILL.rightMs)
       return () => clearTimeout(timer)
     }
     if (phase === 'reveal') {
       const timer = setTimeout(() => send({ type: 'sheet' }), DRILL.revealMs)
       return () => clearTimeout(timer)
     }
-  }, [phase, index, spots.length])
+  }, [phase, index, length])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -238,7 +245,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
       <header className={`shrink-0 ${sheet ? 'tiny:narrow:hidden' : ''}`}>
         <div className="flex h-11 items-center justify-between pr-1.5 pl-4">
           <p className="text-[15px] text-dim">
-            <span className="font-semibold text-ink">{index + 1}</span> of {spots.length}
+            <span className="font-semibold text-ink">{index + 1}</span> of {length}
           </p>
           <button type="button" aria-label="End session" onClick={close} className="grid size-11 place-items-center text-muted">
             <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
@@ -247,7 +254,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
           </button>
         </div>
         <div className="mx-4 h-0.5 bg-raised">
-          <div className="h-full bg-muted" style={{ width: `${(answers.length / spots.length) * 100}%` }} />
+          <div className="h-full bg-muted" style={{ width: `${(answers.length / length) * 100}%` }} />
         </div>
       </header>
 
@@ -271,7 +278,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
               spot={spot}
               chart={chart}
               chosen={chosen}
-              nextLabel={index + 1 === spots.length ? 'Finish' : 'Next'}
+              nextLabel={index + 1 === length ? 'Finish' : 'Next'}
               onNext={next}
             />
           </>

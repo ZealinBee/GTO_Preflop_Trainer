@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { ACTIONS } from './engine/charts'
-import { POSITIONS } from './engine/positions'
+import { ACTIONS, type Node } from './engine/charts'
+import type { Memory } from './engine/memory'
+import { POSITIONS, type Position } from './engine/positions'
 
 /** What the phone sends to the server. The server works out the rating itself. */
 export const MODES = ['spots', 'hands'] as const
@@ -59,4 +60,21 @@ export interface SyncResponse {
   /** Items that can never be saved. The phone sets them aside and stops sending them. */
   rejected: string[]
   ratings: Record<Mode, { elo: number; count: number }>
+  /** Built from single-spot answers. */
+  memory: Memory
+}
+
+export interface Tally {
+  right: number
+  total: number
+}
+
+export interface Stats {
+  /** Where the rating stood at the end of each recent session, oldest first. */
+  ratings: { at: string; elo: number }[]
+  /** The three below cover this many recent answers. */
+  answers: number
+  byNode: (Tally & { node: Node })[]
+  byPosition: (Tally & { position: Position })[]
+  mostMissed: (Tally & { chartId: string; handClass: string })[]
 }

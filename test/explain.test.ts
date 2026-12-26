@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_HANDS, RANKS, type HandClass } from '../src/engine/cards'
 import { actionFor, type Action } from '../src/engine/charts'
-import { explain, situation, spotTitle } from '../src/engine/explain'
+import { actionText, chartTitle, explain, situation, spotTitle } from '../src/engine/explain'
 import { createRng } from '../src/engine/rng'
 import { createSpot, lineupsFor, possibleHands, type Lineup } from '../src/engine/spots'
 import { charts } from './fixtures'
@@ -57,6 +57,23 @@ describe('explain', () => {
             expect(text).not.toMatch(/undefined|missing/)
           }
     expect(checked).toBeGreaterThan(1000)
+  })
+})
+
+describe('chart names', () => {
+  it.each([
+    ['rfi_BTN', 'Button, first in'], ['rfi_UTG', 'UTG, first in'], ['BB_vs_UTG_open', 'Big blind against a UTG open'],
+    ['early_vs_ip_3bet', 'UTG or hijack against a hijack, cutoff or button 3-bet'],
+    ['late_vs_blind_3bet', 'Cutoff or button against a blind 3-bet'], ['SB_vs_BB_3bet', 'Small blind against a big blind 3-bet'],
+    ['facing_4bet', 'Against a 4-bet'], ['facing_5bet_jam', 'Against an all-in'], ['squeeze_SB', 'Small blind against an open and a call'],
+    ['iso_early', 'Hijack or cutoff against a limp'],
+  ])('%s', (id, title) => expect(chartTitle(charts.byId(id))).toBe(title))
+
+  it('gives sizes', () => {
+    expect(actionText(charts.byId('rfi_BTN'), 'raise')).toBe('Raise to 2.5bb')
+    expect(actionText(charts.byId('SB_vs_BB_3bet'), 'raise')).toBe('Raise to 2.6x the 3-bet')
+    expect(actionText(charts.byId('facing_4bet'), 'raise')).toBe('Raise all-in')
+    expect(actionText(charts.byId('iso_BB'), 'check')).toBe('Check')
   })
 })
 

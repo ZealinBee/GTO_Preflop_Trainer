@@ -31,7 +31,7 @@ export function progress(): Progress {
   return shared
 }
 
-const NOTHING: Snapshot = { ratings: undefined, waiting: 0, stuck: false, locked: false }
+const NOTHING: Snapshot = { ratings: undefined, memory: undefined, waiting: 0, stuck: false, locked: false }
 
 export const useProgress = (): Snapshot =>
   useSyncExternalStore(
