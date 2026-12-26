@@ -1,14 +1,17 @@
 import { charts } from '@/charts'
 import { linkTo } from '@/client/navigate'
-import { useProgress } from '@/client/useProgress'
+import { setLastMode, useLastMode, useProgress } from '@/client/useProgress'
 import { CATEGORY_LABELS, chartTitle } from '@/engine/explain'
 import { weakestAreas } from '@/engine/memory'
+import { MODES } from '@/sync'
 import { Screen } from './Screen'
-import { primaryButton } from './ui'
+import { Segmented } from './Segmented'
+import { MODE_NAMES, primaryButton } from './ui'
 import { WaitingNote } from './WaitingNote'
 
 export function Home() {
   const { ratings, memory, stuck } = useProgress()
+  const mode = useLastMode()
   const known = new Map(charts.charts.map((c) => [c.id, c]))
   const weak = memory ? weakestAreas(memory, 3).filter((w) => known.has(w.chartId)) : []
 
@@ -19,6 +22,9 @@ export function Home() {
         <>
           <WaitingNote />
           <p className="mb-3 text-center text-[13px] text-muted">Draft charts, not yet reviewed</p>
+          <div className="mb-3">
+            <Segmented label="What to train" options={MODES} names={MODE_NAMES} value={mode} onChange={setLastMode} />
+          </div>
           <a {...linkTo('/train')} className={primaryButton} data-testid="train">
             Train
           </a>
@@ -26,9 +32,9 @@ export function Home() {
       }
     >
       <div className="pt-7 tiny:pt-4">
-        <h1 className="text-[15px] font-semibold text-muted">Spots rating</h1>
+        <h1 className="text-[15px] font-semibold text-muted">{MODE_NAMES[mode]} rating</h1>
         <p className="mt-1.5 mb-2 min-h-[72px] text-[72px] leading-none font-semibold tracking-[-0.035em] font-stretch-[92%]" data-testid="rating">
-          {ratings ? Math.round(ratings.spots.elo) : <span className="text-dim">–</span>}
+          {ratings ? Math.round(ratings[mode].elo) : <span className="text-dim">–</span>}
         </p>
         <p className="text-[13px] text-muted">
           {ratings || !stuck
@@ -38,11 +44,11 @@ export function Home() {
       </div>
       {memory && (
         <section className="mt-auto pt-6" data-testid="weakest">
-          <h2 className="mb-2.5 text-[15px] font-semibold text-muted">Weakest areas</h2>
+          <h2 className="mb-2.5 text-[15px] font-semibold text-muted">{mode === 'spots' ? 'Weakest areas' : 'Weakest areas in Spots'}</h2>
           {weak.length === 0 ? (
             <p className="border-t border-line py-4 text-[15px] text-muted">
               {Object.keys(memory.skills).length === 0
-                ? 'Your weakest areas appear here after your first session.'
+                ? 'Your weakest areas appear here after your first Spots session.'
                 : 'Nothing stands out yet. A few more sessions will show your weakest areas.'}
             </p>
           ) : (

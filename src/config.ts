@@ -25,6 +25,19 @@ export const DRILL = {
   nextGuardMs: 300,
 } as const
 
+/** Full hands: whole preflop hands against typical micro-stakes players. */
+export const HANDS = {
+  /** A fold, or a free check, this far from any hand that plays differently is obvious. */
+  obviousDistance: 3,
+  /** Share of hands kept when that is all hero would do. */
+  keepObvious: 0.1,
+  maxFoldShare: DRILL.maxFoldShare,
+  /** How long each opponent's move stays up. */
+  moveMs: 180,
+  /** How long the summary of a finished hand stays up. A tap moves on at once. */
+  resultMs: 1800,
+} as const
+
 /** The personal training score. Difficulty is set by how borderline the hand is, then by the situation. */
 export const ELO = {
   start: 1000,

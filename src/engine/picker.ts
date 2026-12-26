@@ -174,8 +174,9 @@ export function createPicker(set: ChartSet, rng: Rng, start: PickerStart, config
   }
 }
 
-/** The same questions again, for replaying mistakes. */
-export function replayOf(spots: readonly Spot[]): SpotSource {
+/** The same questions again, for replaying mistakes. Decisions from a full hand come back on their own. */
+export function replayOf(mistakes: readonly Spot[]): SpotSource {
+  const spots = mistakes.map((spot): Spot => ({ ...spot, part: undefined }))
   const shown = spots.slice(0, 1)
   return {
     length: spots.length,

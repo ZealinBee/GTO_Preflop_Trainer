@@ -43,7 +43,7 @@ export async function readStats(db: Db, mode: Mode): Promise<Stats> {
     .orderBy(desc(decisions.createdAt), desc(decisions.id))
     .limit(RECENT_ANSWERS)
 
-  const nodeOf = new Map<string, Node>(charts.charts.map((c) => [c.id, c.node]))
+  const nodeOf = new Map<string, Node>([...charts.all].map(([id, c]) => [id, c.node]))
   const nodes = tally(rows, (i) => nodeOf.get(rows[i]!.chartId))
   const positions = tally(rows, (i) => rows[i]!.hero as Position)
   const hands = tally(rows, (i) => questionId(rows[i]!.chartId, rows[i]!.handClass))

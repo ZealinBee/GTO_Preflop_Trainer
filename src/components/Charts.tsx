@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { charts } from '@/charts'
+import { charts, profiles } from '@/charts'
 import type { HandClass } from '@/engine/cards'
-import { actionFor, handsWith, NODES, type Node } from '@/engine/charts'
+import { actionFor, handsWith, NODES, PROFILE_IDS, type Node, type ProfileId } from '@/engine/charts'
 import { actionText, chartTitle, NODE_LABELS } from '@/engine/explain'
 import { POSITIONS, type Position } from '@/engine/positions'
 import { rangePct } from '@/engine/range'
@@ -19,7 +19,7 @@ const keep = (options: Position[], chosen: Position | undefined) =>
   chosen && options.includes(chosen) ? chosen : (options[0] as Position)
 
 /** Turns the choices on screen into a chart, plus only the pickers that would change it. */
-function resolve(node: Node, wantHero?: Position, wantVillain?: Position) {
+function resolve(node: Node, wantHero?: Position, wantVillain?: Position, profile: ProfileId = 'regular') {
   const inNode = charts.charts.filter((c) => c.node === node)
   const lineups = inNode.flatMap((chart) => lineupsFor(chart).map((lineup) => ({ chart, ...lineup })))
   const heroes = inOrder(lineups.map((l) => l.hero))
@@ -27,9 +27,10 @@ function resolve(node: Node, wantHero?: Position, wantVillain?: Position) {
   const mine = lineups.filter((l) => l.hero === hero)
   const villains = inOrder(mine.flatMap((l) => l.villain ?? []))
   const villain = keep(villains, wantVillain)
-  const chart = (mine.find((l) => l.villain === villain) ?? mine[0])!.chart
+  const baseline = (mine.find((l) => l.villain === villain) ?? mine[0])!.chart
   return {
-    chart,
+    chart: charts.against(baseline, profile),
+    adjusted: PROFILE_IDS.some((id) => charts.against(baseline, id) !== baseline),
     hero,
     villain,
     heroes: inNode.length > 1 ? heroes : [],
@@ -38,15 +39,15 @@ function resolve(node: Node, wantHero?: Position, wantVillain?: Position) {
 }
 
 function startingPoint(id: string | undefined) {
-  const chart = charts.charts.find((c) => c.id === id)
+  const chart = id ? charts.all.get(id) : undefined
   const lineup = chart && lineupsFor(chart)[0]
-  return { node: chart?.node ?? ('unopened' as Node), hero: lineup?.hero, villain: lineup?.villain }
+  return { node: chart?.node ?? ('unopened' as Node), hero: lineup?.hero, villain: lineup?.villain, profile: chart?.profile ?? ('regular' as ProfileId) }
 }
 
 export function Charts({ startAt }: { startAt?: string }) {
   const [want, setWant] = useState(() => startingPoint(startAt))
   const [hand, setHand] = useState<HandClass>()
-  const { chart, hero, villain, heroes, villains } = resolve(want.node, want.hero, want.villain)
+  const { chart, adjusted, hero, villain, heroes, villains } = resolve(want.node, want.hero, want.villain, want.profile)
   const raises = handsWith(chart, 'raise')
 
   // A link from Home can land on a scenario that starts off screen.
@@ -79,6 +80,15 @@ export function Charts({ startAt }: { startAt?: string }) {
         {villains.length > 0 && (
           <Choice label="Them" options={villains} value={villain} onChange={(p) => setWant({ ...want, hero, villain: p })} />
         )}
+        {adjusted && (
+          <Choice
+            label="Type"
+            options={PROFILE_IDS}
+            names={{ regular: profiles.regular.label, nit: profiles.nit.label, loose_passive: profiles.loose_passive.label }}
+            value={want.profile}
+            onChange={(profile) => setWant({ ...want, profile })}
+          />
+        )}
       </div>
 
       <h1 className="mt-4 text-[20px] leading-tight font-[650] tracking-[-0.01em] text-balance">{chartTitle(chart)}</h1>
@@ -95,17 +105,28 @@ export function Charts({ startAt }: { startAt?: string }) {
           'Call or fold only'
         )}
       </p>
+      {chart.reason && <p className="-mt-1.5 mb-3 text-[13px] leading-[1.4] text-muted">{chart.reason}</p>}
       <RangeGrid chart={chart} hand={hand} onPick={setHand} />
       <p className="mt-3 pb-4 text-center text-[13px] text-muted">Tap a hand, or slide across the grid.</p>
     </Screen>
   )
 }
 
-function Choice({ label, ...rest }: { label: string; options: Position[]; value: Position; onChange: (p: Position) => void }) {
+const CHOICES = { You: 'Your position', Them: 'Their position', Type: 'Type of opponent' } as const
+
+interface ChoiceProps<T extends string> {
+  label: keyof typeof CHOICES
+  options: readonly T[]
+  names?: Record<T, string>
+  value: T
+  onChange: (value: T) => void
+}
+
+function Choice<T extends string>({ label, ...rest }: ChoiceProps<T>) {
   return (
     <div className="grid grid-cols-[44px_1fr] items-center">
       <span className="text-[14px] text-muted">{label}</span>
-      <Segmented label={label === 'You' ? 'Your position' : 'Their position'} {...rest} />
+      <Segmented label={CHOICES[label]} {...rest} />
     </div>
   )
 }

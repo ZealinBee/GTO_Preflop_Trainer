@@ -36,7 +36,7 @@ export function Feedback({ spot, chart, chosen, nextLabel, onNext }: Props) {
           </div>
           <MiniCards cards={spot.cards} />
         </div>
-        <p className="mt-2 mb-3 text-[15px] leading-[1.4] text-pretty tiny:mt-1.5 tiny:mb-2.5">
+        <p className="mt-2 mb-3 text-[15px] leading-[1.4] text-pretty tiny:mt-1 tiny:mb-2 tiny:text-[14px] tiny:leading-[1.3]">
           {verdict} {detail}
         </p>
         <RangeGrid chart={chart} hand={spot.hand} />

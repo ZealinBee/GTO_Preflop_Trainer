@@ -1,5 +1,5 @@
 import { ALL_HANDS, categoryOf, RANKS, type HandCategory, type HandClass, type Rank } from './cards'
-import { actionFor, type Action, type Chart, type Node } from './charts'
+import { actionFor, type Action, type Chart, type Node, type ProfileId } from './charts'
 import type { Position } from './positions'
 import type { Spot } from './spots'
 import type { HistoryEntry } from './table'
@@ -26,12 +26,22 @@ const RANK_NAMES: Record<Rank, string> = {
   '5': 'five', '4': 'four', '3': 'three', '2': 'two',
 }
 
+const FROM: Partial<Record<ProfileId, string>> = { nit: ' from a nit', loose_passive: ' from a loose passive player' }
+/** Only when the answer was adjusted for this opponent. Adjusted charts carry the profile in their id. */
+const fromWhom = (chartId = '') => FROM[chartId.split('@')[1] as ProfileId] ?? ''
+
+type Scene = Pick<Spot, 'node' | 'lineup'> & { chartId?: string }
+
 /** "against a UTG open and a button call" */
-function against({ node, lineup: { villain, third } }: Pick<Spot, 'node' | 'lineup'>): string {
+function against({ chartId, ...scene }: Scene): string {
+  return againstWhat(scene) + fromWhom(chartId)
+}
+
+function againstWhat({ node, lineup: { villain, third, limpers = 1 } }: Scene): string {
   const by = (p: Position | undefined, what: string) => `a ${p ? bare(p) : 'missing'} ${what}`
   switch (node) {
     case 'unopened': return 'first in'
-    case 'facing_limp': return `against ${by(villain, 'limp')}`
+    case 'facing_limp': return limpers > 1 ? `against ${limpers} limps` : `against ${by(villain, 'limp')}`
     case 'facing_open': return `against ${by(villain, 'open')}`
     case 'facing_open_and_call': return `against ${by(villain, 'open')} and ${by(third, 'call')}`
     case 'facing_open_and_3bet': return `against ${by(third, 'open')} and ${by(villain, '3-bet')}`
@@ -42,7 +52,7 @@ function against({ node, lineup: { villain, third } }: Pick<Spot, 'node' | 'line
 }
 
 /** "Big blind against a UTG open" */
-export function spotTitle(spot: Pick<Spot, 'node' | 'lineup'>): string {
+export function spotTitle(spot: Scene): string {
   const hero = bare(spot.lineup.hero)
   return `${hero.charAt(0).toUpperCase()}${hero.slice(1)}${spot.node === 'unopened' ? ',' : ''} ${against(spot)}`
 }
@@ -71,7 +81,7 @@ export const CATEGORY_LABELS: Record<HandCategory, string> = {
 const joinOr = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`)
 
 /** Names a whole chart, which may cover several seats: "Cutoff or button against a blind 3-bet". */
-export function chartTitle({ node, hero, villain }: Pick<Chart, 'node' | 'hero' | 'villain'>): string {
+export function chartTitle({ id, node, hero, villain }: Pick<Chart, 'id' | 'node' | 'hero' | 'villain'>): string {
   const opponent =
     villain.length === 0 || villain.length > 4 ? '' : villain.every((p) => p === 'SB' || p === 'BB') && villain.length === 2
       ? 'blind ' : `${joinOr(villain.map(bare))} `
@@ -87,7 +97,7 @@ export function chartTitle({ node, hero, villain }: Pick<Chart, 'node' | 'hero' 
   }
   const who = hero.length > 4 ? '' : joinOr(hero.map(bare))
   const text = who ? `${who}${node === 'unopened' ? ',' : ''} ${what[node]}` : what[node]
-  return text.charAt(0).toUpperCase() + text.slice(1)
+  return text.charAt(0).toUpperCase() + text.slice(1) + fromWhom(id)
 }
 
 /** "Raise to 8bb", "Raise to 2.7x the 3-bet", "Fold". */
@@ -177,7 +187,9 @@ export function explain(chart: Chart, spot: Spot, chosen: Action = spot.correct)
   }
 
   let second: string
-  if (chosen === 'call' && correct !== 'call' && !actions.has('call')) {
+  if (chart.reason) {
+    second = chart.reason
+  } else if (chosen === 'call' && correct !== 'call' && !actions.has('call')) {
     second = node === 'unopened' ? 'This chart never limps. It opens or folds.' : `This chart never calls. It ${raise.one} or folds.`
   } else if (correct === 'raise' || (correct === 'call' && chosen === 'raise')) {
     second = familyFact(hand, is('raise'), raise)
@@ -193,6 +205,10 @@ const did = ({ position, move, committed }: HistoryEntry, raisesBefore: number):
   return raisesBefore === 0 ? `${position} raised to ${committed}bb` : `${position} ${raisesBefore + 2}-bet to ${committed}bb`
 }
 
+/** "You are on the button." */
+export const seatLine = (hero: Position): string =>
+  hero === 'UTG' ? 'You are UTG.' : `You are ${hero === 'BTN' ? 'on' : 'in'} ${POSITION_NAMES[hero]}.`
+
 /** What hero is responding to, for the line above the buttons. `event` is the part to stress. */
 export function situation({ table, lineup: { hero } }: Pick<Spot, 'table' | 'lineup'>): { event: string; rest: string } {
   const lines: { position: Position; text: string }[] = []
@@ -202,7 +218,7 @@ export function situation({ table, lineup: { hero } }: Pick<Spot, 'table' | 'lin
     lines.push({ position: entry.position, text: did(entry, raises) })
     if (entry.move.type === 'raise') raises++
   }
-  const where = hero === 'UTG' ? 'You are UTG.' : `You are in ${POSITION_NAMES[hero]}.`.replace('in the button', 'on the button')
+  const where = seatLine(hero)
   if (lines.length === 0) return { event: hero === 'UTG' ? 'You act first.' : 'Everyone folded to you.', rest: where }
 
   const mine = lines.filter((l) => l.position === hero).at(-1)

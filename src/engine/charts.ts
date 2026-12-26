@@ -33,6 +33,22 @@ export interface Chart {
   defaultAction: Action
   /** Has an entry for all 169 hands. */
   actions: ReadonlyMap<HandClass, Action>
+  /** Set on a chart adjusted for one type of opponent. Its id is the baseline id, "@" and the profile. */
+  profile?: ProfileId
+  /** Why the adjusted answers differ from the baseline. */
+  reason?: string
+}
+
+export const PROFILE_IDS = ['regular', 'nit', 'loose_passive'] as const
+export type ProfileId = (typeof PROFILE_IDS)[number]
+
+/** The JSON shape of one entry in `overrides[]`. */
+export interface RawOverride {
+  node: string
+  villainProfile: string
+  actions: Partial<Record<string, string>>
+  default: string
+  reason: string
 }
 
 /** The JSON shape of one entry in `spots[]`. */
@@ -47,8 +63,13 @@ export interface RawSpot {
 }
 
 export interface ChartSet {
+  /** The baseline charts. */
   charts: readonly Chart[]
+  /** Baseline and adjusted charts, by id. */
+  all: ReadonlyMap<string, Chart>
   byId(id: string): Chart
+  /** The chart to use against this type of opponent, which is often the baseline itself. */
+  against(chart: Chart, profile: ProfileId): Chart
   /** The chart for a spot, or undefined when the set has none. Never guesses. */
   find(node: Node, hero: Position, villain?: Position): Chart | undefined
 }
@@ -91,12 +112,30 @@ function compileChart(raw: RawSpot): Chart {
   return { id: raw.id, node, hero: positions(raw.hero), villain: positions(raw.villain), raise, defaultAction, actions }
 }
 
-export function compileCharts(spots: readonly RawSpot[]): ChartSet {
+function compileOverride(raw: RawOverride, charts: readonly Chart[]): Chart[] {
+  const label = `Override ${raw.villainProfile} ${raw.node}`
+  const { villainProfile: profile, default: defaultAction } = raw
+  if (!oneOf(PROFILE_IDS, profile)) throw new Error(`${label}: "${profile}" is not a profile`)
+  if (!oneOf(NODES, raw.node)) throw new Error(`${label}: "${raw.node}" is not a node`)
+  if (!oneOf(ACTIONS, defaultAction)) throw new Error(`${label}: "${defaultAction}" is not an action`)
+  const actions = expandActions(raw.actions, defaultAction, label)
+  return charts
+    .filter((c) => c.node === raw.node)
+    .map((c) => {
+      if (c.raise.kind === 'none' && [...actions.values()].includes('raise')) throw new Error(`${label}: ${c.id} has no raise size`)
+      return { ...c, id: `${c.id}@${profile}`, defaultAction, actions, profile, reason: raw.reason }
+    })
+}
+
+export function compileCharts(spots: readonly RawSpot[], overrides: readonly RawOverride[] = []): ChartSet {
   const charts = spots.map(compileChart)
-  const ids = new Map(charts.map((c) => [c.id, c]))
-  if (ids.size !== charts.length) throw new Error('Two charts share an id')
+  const everything = [...charts, ...overrides.flatMap((o) => compileOverride(o, charts))]
+  const ids = new Map(everything.map((c) => [c.id, c]))
+  if (ids.size !== everything.length) throw new Error('Two charts share an id')
   return {
     charts,
+    all: ids,
+    against: (chart, profile) => ids.get(`${chart.id}@${profile}`) ?? chart,
     byId(id) {
       const chart = ids.get(id)
       if (!chart) throw new Error(`No chart called "${id}"`)

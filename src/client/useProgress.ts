@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import type { SyncRequest, SyncResponse } from '../sync'
+import type { Mode, SyncRequest, SyncResponse } from '../sync'
 import { LockedError, Progress, type Snapshot } from './progress'
 
 async function send(batch: SyncRequest): Promise<SyncResponse> {
@@ -38,6 +38,35 @@ export const useProgress = (): Snapshot =>
     (listener) => progress().subscribe(listener),
     () => progress().snapshot(),
     () => NOTHING,
+  )
+
+const MODE_KEY = 'preflop.mode'
+const modeListeners = new Set<() => void>()
+
+/** The mode Train starts, which is whichever was used last on this device. */
+export function lastMode(): Mode {
+  try {
+    return window.localStorage.getItem(MODE_KEY) === 'hands' ? 'hands' : 'spots'
+  } catch {
+    return 'spots'
+  }
+}
+
+export function setLastMode(mode: Mode): void {
+  try {
+    window.localStorage.setItem(MODE_KEY, mode)
+  } catch { /* it is only a convenience */ }
+  for (const listener of modeListeners) listener()
+}
+
+export const useLastMode = (): Mode =>
+  useSyncExternalStore(
+    (listener) => {
+      modeListeners.add(listener)
+      return () => modeListeners.delete(listener)
+    },
+    lastMode,
+    () => 'spots',
   )
 
 /** `crypto.randomUUID` is missing on plain http, which is how the app runs on a local network. */

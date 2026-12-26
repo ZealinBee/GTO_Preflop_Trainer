@@ -1,39 +1,55 @@
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react'
 import { charts } from '@/charts'
 import { linkTo } from '@/client/navigate'
-import { progress } from '@/client/useProgress'
+import { progress, useLastMode } from '@/client/useProgress'
 import { chartTitle, NODE_LABELS } from '@/engine/explain'
-import type { Stats as StatsData, Tally } from '@/sync'
+import { MODES, type Mode, type Stats as StatsData, type Tally } from '@/sync'
 import { Screen } from './Screen'
+import { Segmented } from './Segmented'
+import { MODE_NAMES } from './ui'
 
 /** Fewer answers than this say nothing useful as a percentage. */
 const ENOUGH = 5
 
-async function load(): Promise<StatsData> {
+async function load(mode: Mode): Promise<StatsData> {
   await progress().flush()
-  const response = await fetch('/api/stats?mode=spots', { signal: AbortSignal.timeout(20_000) })
+  const response = await fetch(`/api/stats?mode=${mode}`, { signal: AbortSignal.timeout(20_000) })
   if (response.status === 401) window.location.assign('/unlock')
   if (!response.ok) throw new Error(`Stats failed with ${response.status}`)
   return (await response.json()) as StatsData
 }
 
 export function Stats() {
+  const last = useLastMode()
+  const [chosen, setMode] = useState<Mode>()
+  const mode = chosen ?? last
+  return (
+    <Screen path="/stats">
+      <h1 className="pt-5 pb-3 text-[22px] leading-tight font-[650] tracking-[-0.01em]">Stats</h1>
+      <div className="mb-6">
+        <Segmented label="Which stats" options={MODES} names={MODE_NAMES} value={mode} onChange={setMode} />
+      </div>
+      <ModeStats key={mode} mode={mode} />
+    </Screen>
+  )
+}
+
+function ModeStats({ mode }: { mode: Mode }) {
   const [stats, setStats] = useState<StatsData>()
   const [failed, setFailed] = useState(false)
   const [tries, setTries] = useState(0)
 
   useEffect(() => {
     let current = true
-    load().then(
+    load(mode).then(
       (loaded) => current && setStats(loaded),
       () => current && setFailed(true),
     )
     return () => void (current = false)
-  }, [tries])
+  }, [mode, tries])
 
   return (
-    <Screen path="/stats">
-      <h1 className="pt-5 pb-4 text-[22px] leading-tight font-[650] tracking-[-0.01em]">Stats</h1>
+    <>
       {stats ? (
         <Report stats={stats} />
       ) : failed ? (
@@ -53,13 +69,13 @@ export function Stats() {
       ) : (
         <p className="text-muted">Loading</p>
       )}
-    </Screen>
+    </>
   )
 }
 
 function Report({ stats }: { stats: StatsData }) {
   if (stats.answers === 0) return <p className="text-muted">Your stats appear here after your first session.</p>
-  const known = new Map(charts.charts.map((c) => [c.id, c]))
+  const known = charts.all
   const missed = stats.mostMissed.filter((m) => known.has(m.chartId))
   return (
     <div className="grid gap-7 pb-6">

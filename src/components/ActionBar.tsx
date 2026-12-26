@@ -18,7 +18,7 @@ interface Props {
 
 export function ActionBar({ legal, lit, onChoose }: Props) {
   return (
-    <div className="grid shrink-0 grid-cols-3 gap-2 px-4 pb-[calc(12px+env(safe-area-inset-bottom))]">
+    <div className="grid shrink-0 grid-cols-3 grid-rows-[64px] gap-2 px-4 pb-[calc(12px+env(safe-area-inset-bottom))]">
       {legal.map((option) => {
         const { action } = option
         const amount = amountText(option)

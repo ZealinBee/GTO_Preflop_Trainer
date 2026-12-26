@@ -2,16 +2,18 @@
 
 import { use, useEffect, useEffectEvent, useReducer, useRef, useState, type MouseEvent } from 'react'
 import { browser } from 'react-dom'
-import { CHART_SET, charts } from '@/charts'
-import { newId, progress } from '@/client/useProgress'
-import { DRILL } from '@/config'
+import { CHART_SET, charts, profiles } from '@/charts'
+import { lastMode, newId, progress } from '@/client/useProgress'
+import { DRILL, HANDS } from '@/config'
 import type { Action } from '@/engine/charts'
 import { difficultyOf, NEW_RATING, rate, type Rating } from '@/engine/elo'
-import { explain, situation } from '@/engine/explain'
+import { explain, seatLine, situation } from '@/engine/explain'
+import { createDealer } from '@/engine/hands'
 import { EMPTY_MEMORY } from '@/engine/memory'
 import { createPicker, replayOf, type SpotSource } from '@/engine/picker'
 import { createRng } from '@/engine/rng'
 import type { Spot } from '@/engine/spots'
+import { MODES, type Mode } from '@/sync'
 import { ActionBar } from './ActionBar'
 import { HeroCards } from './Cards'
 import { Feedback } from './Feedback'
@@ -19,7 +21,11 @@ import { Review, type Answer } from './Review'
 import { SpotStrip, Table } from './Table'
 
 /** `?seed=` makes a session repeatable, for tests. It also leaves history out of the choice of questions. */
-const fixedSeed = () => new URLSearchParams(window.location.search).get('seed')
+const query = (name: string) => new URLSearchParams(window.location.search).get(name)
+const fixedSeed = () => query('seed')
+
+/** `?mode=` wins over the mode used last. */
+const startingMode = (): Mode => MODES.find((m) => m === query('mode')) ?? lastMode()
 
 function newSeed(): number {
   const seed = fixedSeed()
@@ -28,10 +34,13 @@ function newSeed(): number {
 
 interface Round {
   key: string
+  mode: Mode
   sessionId: string
   startedAt: string
   source: SpotSource
   isReplay: boolean
+  /** One id per full hand, so its decisions can be found together. */
+  handIds: string[]
 }
 
 interface Result {
@@ -40,15 +49,24 @@ interface Result {
   before: Rating | undefined
 }
 
-function newRound(seed: number): Round {
+function newSource(seed: number, mode: Mode): SpotSource {
+  const rng = createRng(seed)
+  const length = DRILL.sessionLength
+  if (mode === 'hands') return createDealer(charts, profiles, rng, length, HANDS)
   const { memory = EMPTY_MEMORY, ratings } = progress().snapshot()
   const start = fixedSeed() ? { memory: EMPTY_MEMORY, rating: NEW_RATING } : { memory, rating: ratings?.spots ?? NEW_RATING }
+  return createPicker(charts, rng, { length, ...start }, DRILL)
+}
+
+function newRound(seed: number, mode: Mode): Round {
   return {
     key: newId(),
+    mode,
     sessionId: newId(),
     startedAt: new Date().toISOString(),
-    source: createPicker(charts, createRng(seed), { length: DRILL.sessionLength, ...start }, DRILL),
+    source: newSource(seed, mode),
     isReplay: false,
+    handIds: [],
   }
 }
 
@@ -56,7 +74,7 @@ function newRound(seed: number): Round {
 export function Trainer({ onLeave }: { onLeave: () => void }) {
   use(browser('Questions are random, so the server has nothing to render.'))
   const [seed, setSeed] = useState(newSeed)
-  const [round, setRound] = useState(() => newRound(seed))
+  const [round, setRound] = useState(() => newRound(seed, startingMode()))
   const [result, setResult] = useState<Result>()
 
   const start = (next: Round) => {
@@ -71,8 +89,10 @@ export function Trainer({ onLeave }: { onLeave: () => void }) {
         round={round}
         onEnd={(given) => {
           if (given.answers.length === 0) return onLeave()
-          if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: 'spots', startedAt: round.startedAt, endedAt: new Date().toISOString() })
+          if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: round.mode, startedAt: round.startedAt, endedAt: new Date().toISOString() })
           void progress().flush()
+          // How much dealing it took, and how often a hand was dropped for want of a chart.
+          if ('counts' in round.source) console.info('Full hands dealt', round.source.counts)
           setResult(given)
         }}
       />
@@ -90,7 +110,7 @@ export function Trainer({ onLeave }: { onLeave: () => void }) {
       onReplay={(spots) => start({ ...round, key: newId(), source: replayOf(spots), isReplay: true })}
       onTrain={() => {
         setSeed(seed + 1)
-        start(newRound(seed + 1))
+        start(newRound(seed + 1, round.mode))
       }}
       onLeave={onLeave}
     />
@@ -104,20 +124,21 @@ const grade = ({ spot, chosen }: Answer) => ({
 })
 const distanceOf = (spot: Spot) => (Number.isFinite(spot.distance) ? spot.distance : null)
 
-function record({ sessionId, isReplay }: Round, answer: Answer, responseMs: number): void {
+function record({ sessionId, isReplay, mode, handIds }: Round, answer: Answer, responseMs: number): void {
   const { spot, chosen } = answer
+  const { villain } = spot.lineup
   progress().saveDecision({
     id: newId(),
     sessionId,
-    handId: null,
+    handId: spot.part ? (handIds[spot.part.hand] ??= newId()) : null,
     createdAt: new Date().toISOString(),
-    mode: 'spots',
+    mode,
     chartSet: CHART_SET,
     chartId: spot.chartId,
     handClass: spot.hand,
     heroPosition: spot.lineup.hero,
-    villainPosition: spot.lineup.villain ?? null,
-    villainProfile: spot.lineup.villain ? 'regular' : null,
+    villainPosition: villain ?? null,
+    villainProfile: villain ? (spot.profiles?.[villain] ?? 'regular') : null,
     chosenAction: chosen,
     correctAction: spot.correct,
     ...grade(answer),
@@ -130,16 +151,23 @@ function record({ sessionId, isReplay }: Round, answer: Answer, responseMs: numb
 /**
  * deciding -> right -> (next question, or sheet if tapped)
  * deciding -> reveal -> sheet -> next question
+ *
+ * Full hands add `watching`, where the opponents act before a decision, and `result`, where a hand
+ * that did not end in a fold plays out and says how it finished.
  */
-type Phase = 'deciding' | 'right' | 'reveal' | 'sheet' | 'over'
+type Phase = 'watching' | 'deciding' | 'right' | 'reveal' | 'sheet' | 'result' | 'over'
 interface State {
   phase: Phase
   answers: Action[]
+  /** Which table state is showing while `watching` or in the `result`. */
+  frame: number
 }
 type Event =
   | { type: 'answer'; action: Action; correct: Action; index: number }
   | { type: 'sheet' }
-  | { type: 'next'; index: number; length: number }
+  | { type: 'next'; index: number; to: Phase }
+  | { type: 'frame' }
+  | { type: 'play' }
   | { type: 'end' }
 
 function reduce(state: State, event: Event): State {
@@ -147,37 +175,52 @@ function reduce(state: State, event: Event): State {
   switch (event.type) {
     case 'answer':
       if (phase !== 'deciding' || event.index !== answers.length) return state
-      return { phase: event.action === event.correct ? 'right' : 'reveal', answers: [...answers, event.action] }
+      return { ...state, phase: event.action === event.correct ? 'right' : 'reveal', answers: [...answers, event.action] }
     case 'sheet':
       return phase === 'right' || phase === 'reveal' ? { ...state, phase: 'sheet' } : state
     case 'next':
       // The index check drops a second "next" for the same question, such as a key press and its click.
-      if ((phase !== 'right' && phase !== 'sheet') || event.index !== answers.length - 1) return state
-      return { ...state, phase: answers.length === event.length ? 'over' : 'deciding' }
+      if ((phase !== 'right' && phase !== 'sheet' && phase !== 'result') || event.index !== answers.length - 1) return state
+      if (phase === event.to) return state
+      return { ...state, phase: event.to, frame: 0 }
+    case 'frame':
+      return { ...state, frame: state.frame + 1 }
+    case 'play':
+      return phase === 'watching' ? { ...state, phase: 'deciding' } : state
     case 'end':
       return { ...state, phase: 'over' }
   }
 }
 
+/** Opponents act first when there is something to watch. */
+const phaseFor = (spot: Spot | undefined): Phase => (spot?.part?.leadIn.length ? 'watching' : 'deciding')
+
 function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void }) {
   const { spots, length } = round.source
-  const [{ phase, answers }, send] = useReducer(reduce, { phase: 'deciding', answers: [] })
+  const [{ phase, answers, frame }, send] = useReducer(reduce, { phase: phaseFor(spots[0]), answers: [], frame: 0 })
   const sheetOpenedAt = useRef(0)
   const shownAt = useRef(0)
   /** Stops two taps in one frame from saving the same answer twice. */
   const answered = useRef(0)
   const before = useRef<Rating>(undefined)
 
-  const index = phase === 'deciding' ? answers.length : answers.length - 1
+  const unanswered = phase === 'deciding' || phase === 'watching'
+  const index = unanswered ? answers.length : answers.length - 1
   const spot = spots[index] as Spot
   const chosen = answers[index]
+  /** A fold needs no ending. Anything else shows how the hand finished. */
+  const ending = spot?.correct === 'fold' ? undefined : spot?.part?.ending
+  const afterThis: Phase = index + 1 === length ? 'over' : phaseFor(spots[index + 1])
+  const to: Phase = ending && phase !== 'result' ? 'result' : afterThis
+  const frames = phase === 'watching' ? spot.part?.leadIn : phase === 'result' ? ending?.frames : undefined
+  const lastFrame = !frames || frame >= frames.length - 1
 
   const answer = (action: Action) => {
     if (phase !== 'deciding' || answered.current > index) return
     answered.current = index + 1
     if (index === 0) {
-      before.current = progress().snapshot().ratings?.spots
-      if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: 'spots', startedAt: round.startedAt, endedAt: null })
+      before.current = progress().snapshot().ratings?.[round.mode]
+      if (!round.isReplay) progress().saveSession({ id: round.sessionId, mode: round.mode, startedAt: round.startedAt, endedAt: null })
     }
     const given = { spot, chosen: action }
     record(round, given, performance.now() - shownAt.current)
@@ -186,29 +229,36 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   }
   const next = () => {
     if (phase === 'sheet' && performance.now() - sheetOpenedAt.current < DRILL.nextGuardMs) return
-    send({ type: 'next', index, length })
+    send({ type: 'next', index, to })
   }
 
   useEffect(() => {
     if (phase === 'deciding') shownAt.current = performance.now()
     if (phase === 'sheet') sheetOpenedAt.current = performance.now()
     if (phase === 'right') {
-      const timer = setTimeout(() => send({ type: 'next', index, length }), DRILL.rightMs)
+      const timer = setTimeout(() => send({ type: 'next', index, to }), DRILL.rightMs)
       return () => clearTimeout(timer)
     }
     if (phase === 'reveal') {
       const timer = setTimeout(() => send({ type: 'sheet' }), DRILL.revealMs)
       return () => clearTimeout(timer)
     }
-  }, [phase, index, length])
+    if (phase === 'watching' || phase === 'result') {
+      const done = phase === 'watching' ? ({ type: 'play' } as const) : ({ type: 'next', index, to } as const)
+      const wait = lastFrame && phase === 'result' ? HANDS.resultMs : HANDS.moveMs
+      const timer = setTimeout(() => send(lastFrame ? done : { type: 'frame' }), wait)
+      return () => clearTimeout(timer)
+    }
+  }, [phase, index, to, frame, lastFrame])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === ' ') {
-        if (phase !== 'right' && phase !== 'sheet') return
+        if (phase === 'deciding' || phase === 'reveal') return
         e.preventDefault()
-        next()
+        if (phase === 'watching') send({ type: 'play' })
+        else next()
         return
       }
       const pressed = e.key.toLowerCase()
@@ -231,15 +281,22 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   const chart = charts.byId(spot.chartId)
   const sheet = phase === 'sheet'
   const { event, rest } = situation(spot)
+  const table = frames?.[Math.min(frame, frames.length - 1)] ?? spot.table
+  const { profiles: seated } = spot
+  const tap = () => {
+    if (phase === 'right') send({ type: 'sheet' })
+    if (phase === 'watching') send({ type: 'play' })
+    if (phase === 'result') next()
+  }
   const close = (e: MouseEvent) => {
     e.stopPropagation()
     send({ type: 'end' })
   }
 
   return (
-    // While a right answer is showing, a tap anywhere stops the clock and opens the explanation.
+    // A tap anywhere stops the clock on a right answer and opens the explanation. It also skips ahead in a full hand.
     <main
-      onClick={() => phase === 'right' && send({ type: 'sheet' })}
+      onClick={tap}
       className="mx-auto flex h-dvh max-w-[480px] flex-col overflow-hidden pt-[env(safe-area-inset-top)] wide:max-w-[940px]"
     >
       <header className={`shrink-0 ${sheet ? 'tiny:narrow:hidden' : ''}`}>
@@ -260,16 +317,20 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
 
       <div className="flex min-h-0 flex-1 flex-col wide:grid wide:max-h-[860px] wide:grid-cols-[430px_1fr] wide:gap-8">
         <div className={`flex min-h-0 flex-1 flex-col ${sheet ? 'narrow:hidden' : ''}`}>
-          <Table table={spot.table} hero={spot.lineup.hero} profileOf={() => 'regular'} />
-          <HeroCards key={index} cards={spot.cards} />
+          <Table table={table} hero={spot.lineup.hero} profileOf={(p) => seated?.[p] ?? 'regular'} />
+          <HeroCards key={spot.part ? `hand ${spot.part.hand}` : index} cards={spot.cards} />
           <p aria-live="polite" className="grid min-h-13 shrink-0 place-items-center px-4 text-center text-[15px] leading-[1.35] text-pretty text-muted">
             {phase === 'right' ? (
               <span><b className="font-semibold text-ink">Right.</b> {explain(chart, spot).verdict}</span>
+            ) : phase === 'result' ? (
+              <b className="font-semibold text-ink">{lastFrame && ending?.text}</b>
+            ) : phase === 'watching' ? (
+              <span>{seatLine(spot.lineup.hero)}</span>
             ) : (
               <span><b className="font-semibold text-ink">{event}</b> {rest}</span>
             )}
           </p>
-          <ActionBar legal={spot.legal} lit={phase === 'deciding' ? undefined : spot.correct} onChoose={answer} />
+          <ActionBar legal={frames ? [] : spot.legal} lit={unanswered ? undefined : spot.correct} onChoose={answer} />
         </div>
         {sheet && chosen && (
           <>
@@ -278,7 +339,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
               spot={spot}
               chart={chart}
               chosen={chosen}
-              nextLabel={index + 1 === length ? 'Finish' : 'Next'}
+              nextLabel={spot.part && (ending || !spot.part.ending) ? 'Continue the hand' : index + 1 === length ? 'Finish' : spot.part ? 'Next hand' : 'Next'}
               onNext={next}
             />
           </>

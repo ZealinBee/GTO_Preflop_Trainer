@@ -1,8 +1,7 @@
+import { profiles } from '@/charts'
+import type { ProfileId } from '@/engine/charts'
 import { POSITIONS, type Position } from '@/engine/positions'
 import { potOf, type TableState } from '@/engine/table'
-
-export const PROFILE_LABELS = { regular: 'Regular', nit: 'Nit', loose_passive: 'Loose passive' } as const
-export type Profile = keyof typeof PROFILE_LABELS
 
 /** Clockwise from hero at the bottom, so the next player to act sits on hero's left. */
 const SEATS = [
@@ -26,7 +25,7 @@ const BETS = [
 interface Props {
   table: TableState
   hero: Position
-  profileOf: (position: Position) => Profile
+  profileOf: (position: Position) => ProfileId
 }
 
 export function Table({ table, hero, profileOf }: Props) {
@@ -59,7 +58,7 @@ export function Table({ table, hero, profileOf }: Props) {
                 <span className={`text-[13px] font-[450] ${folded ? '' : 'text-muted'}`}>{stack}</span>
               </span>
               <span className={`text-[12px] whitespace-nowrap font-stretch-[88%] ${folded ? 'text-dim' : 'text-muted'}`}>
-                {p === hero ? 'You' : folded ? 'Folded' : PROFILE_LABELS[profileOf(p)]}
+                {p === hero ? 'You' : folded ? 'Folded' : profiles[profileOf(p)].label}
               </span>
               {p === 'BTN' && (
                 <span
@@ -76,9 +75,10 @@ export function Table({ table, hero, profileOf }: Props) {
 
       {POSITIONS.filter((p) => table.seats[p].committed > 0).map((p) => (
         <span
-          key={p}
+          // The amount is in the key, so a new bet moves in and an old one stays still.
+          key={`${p} ${table.seats[p].committed}`}
           data-bet={p}
-          className={`absolute flex -translate-y-1/2 items-center gap-[5px] text-[14px] leading-none whitespace-nowrap ${BETS[slotOf(p)]} ${table.seats[p].folded ? 'text-muted' : 'font-semibold'}`}
+          className={`absolute flex animate-bet -translate-y-1/2 items-center gap-[5px] text-[14px] leading-none whitespace-nowrap ${BETS[slotOf(p)]} ${table.seats[p].folded ? 'text-muted' : 'font-semibold'}`}
         >
           <span className={`size-2.5 rounded-full bg-light ${table.seats[p].folded ? 'opacity-55' : ''}`} />
           {table.seats[p].committed}bb

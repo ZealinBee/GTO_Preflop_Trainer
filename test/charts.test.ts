@@ -20,6 +20,7 @@ describe('chart file', () => {
 
   it('has overrides that parse with no hand in two actions', () => {
     for (const o of data.overrides) {
+      expect(charts.all.get('facing_4bet@nit')?.profile).toBe('nit')
       expect(() => expandActions(o.actions, 'fold', `${o.villainProfile} ${o.node}`)).not.toThrow()
       expect(NODES).toContain(o.node)
       expect(Object.keys(data.profiles)).toContain(o.villainProfile)

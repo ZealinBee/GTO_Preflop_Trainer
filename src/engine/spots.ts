@@ -1,5 +1,5 @@
 import { ALL_HANDS, categoryOf, comboCount, dealHand, type Card, type HandCategory, type HandClass } from './cards'
-import { actionFor, type Action, type Chart, type ChartSet, type Node } from './charts'
+import { actionFor, type Action, type Chart, type ChartSet, type Node, type ProfileId } from './charts'
 import { borderlineDistance } from './distance'
 import { actsBefore, POSITIONS, type Position } from './positions'
 import type { Rng } from './rng'
@@ -11,6 +11,8 @@ export interface Lineup {
   villain?: Position
   /** In `facing_open_and_call`, the caller. In `facing_open_and_3bet`, the original opener. */
   third?: Position
+  /** In `facing_limp`, how many players limped, when more than one. */
+  limpers?: number
 }
 
 export interface Spot {
@@ -25,6 +27,20 @@ export interface Spot {
   table: TableState
   legal: LegalAction[]
   correct: Action
+  /** Who is in each seat. Missing in single spots, where everyone is a Regular. */
+  profiles?: Readonly<Record<Position, ProfileId>>
+  /** Where this decision sits in a full hand. */
+  part?: HandPart
+}
+
+/** What to show around one decision of a full hand. */
+export interface HandPart {
+  /** Which hand of the session this is, from 0. */
+  hand: number
+  /** The table move by move, from the last thing hero saw up to just before this decision. */
+  leadIn: readonly TableState[]
+  /** Set on the last decision: how the hand plays out after hero makes the right move. */
+  ending?: { frames: readonly TableState[]; text: string }
 }
 
 /** Every seating of a chart that can really happen, given acting order. */

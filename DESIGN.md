@@ -174,7 +174,7 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Stats.** Rating line, accuracy by scenario, accuracy by position, most-missed hands. All marks are neutral, because amber and teal already mean actions. Scenarios with fewer than 5 answers show "Not enough yet" instead of a percentage.
 
-**Charts.** Choose a scenario, then your position, then the opponent if there is one. Tapping a cell shows that hand and its action above the grid, so it stays on screen in a browser tab and out from under your finger.
+**Charts.** Choose a scenario, then your position, then the opponent if there is one, and their type where the answer depends on it. Tapping a cell shows that hand and its action above the grid, so it stays on screen in a browser tab and out from under your finger.
 
 **Settings.** One plain list. While the charts are unreviewed, "Draft charts, not yet reviewed" is the first row. Without a solver set, the solver option is disabled and reads "Import a solver set to use this mode."
 
@@ -182,7 +182,7 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Unlock.** One passcode field and one button. A wrong code reads "That passcode is not right." After too many tries it says how long to wait.
 
-**Full hands.** Same table. Opponents act one at a time, 180ms each, and a tap skips to your turn. After a wrong answer, the sheet's button reads "Continue the hand". A finished hand ends with its one-line summary where the reason normally goes.
+**Full hands.** Same table. Junk that would only fold or check for free is mostly skipped, so sessions stay dense. Opponents act one at a time, 180ms each, and a tap skips to your turn. After a wrong answer, the sheet's button reads "Continue the hand". A finished hand ends with its one-line summary where the reason normally goes.
 
 **Saving and offline.** Never interrupt a session. If answers are waiting to sync, Home and the review show one quiet line: "6 answers saved on this phone, waiting to sync."
 
