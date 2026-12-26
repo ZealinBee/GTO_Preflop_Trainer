@@ -1,5 +1,5 @@
 import { ALL_HANDS, categoryOf, RANKS, type HandCategory, type HandClass, type Rank } from './cards'
-import { actionFor, type Action, type Chart, type Node, type ProfileId } from './charts'
+import { ACTIONS, actionFor, frequencyOf, type Action, type Chart, type Node, type ProfileId } from './charts'
 import type { Position } from './positions'
 import type { Spot } from './spots'
 import type { HistoryEntry } from './table'
@@ -100,12 +100,12 @@ export function chartTitle({ id, node, hero, villain }: Pick<Chart, 'id' | 'node
   return text.charAt(0).toUpperCase() + text.slice(1) + fromWhom(id)
 }
 
-/** "Raise to 8bb", "Raise to 2.7x the 3-bet", "Fold". */
+/** "Raise to 8bb", "Raise to 2.7x their bet", "Fold". */
 export function actionText(chart: Chart, action: Action): string {
   if (action !== 'raise') return action.charAt(0).toUpperCase() + action.slice(1)
   switch (chart.raise.kind) {
     case 'total': return `Raise to ${chart.raise.bb}bb`
-    case 'multiple': return `Raise to ${chart.raise.times}x the 3-bet`
+    case 'multiple': return `Raise to ${chart.raise.times}x their bet`
     case 'allin': return 'Raise all-in'
     case 'none': return 'Raise'
   }
@@ -169,6 +169,7 @@ function familyFact(hand: HandClass, does: (h: HandClass) => boolean, verb: { on
  */
 export function explain(chart: Chart, spot: Spot, chosen: Action = spot.correct): { verdict: string; detail: string } {
   const { hand, node, lineup, correct } = spot
+  if (chart.frequencies) return explainSolver(chart, spot)
   const hero = POSITION_NAMES[lineup.hero]
   const raise = RAISE[node]
   const context = against(spot)
@@ -197,6 +198,28 @@ export function explain(chart: Chart, spot: Spot, chosen: Action = spot.correct)
     second = continues()
   }
   return { verdict: first[correct], detail: second }
+}
+
+/** "Raise 40%, fold 60%", most common first. */
+export function mixText(chart: Chart, hand: HandClass): string {
+  const parts = ACTIONS.map((action) => ({ action, share: frequencyOf(chart, hand, action) }))
+    .filter((p) => p.share > 0)
+    .sort((a, b) => b.share - a.share)
+    // A tiny share would otherwise round down to a puzzling 0%.
+    .map(({ action, share }) => `${action} ${share < 0.005 ? 'under 1' : Math.round(share * 100)}%`)
+  const text = parts.join(', ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Solver charts mix actions, so claims about "the weakest hand that raises" would often be false. */
+function explainSolver(chart: Chart, spot: Spot): { verdict: string; detail: string } {
+  const { hand, node, lineup, correct } = spot
+  const where = `${POSITION_NAMES[lineup.hero]}${node === 'unopened' ? ',' : ''} ${against(spot)}`
+  const mixed = frequencyOf(chart, hand, correct) < 0.995
+  return {
+    verdict: mixed ? `${hand} is a mixed hand for ${where}.` : `${hand} is always a ${correct} for ${where}.`,
+    detail: mixed ? `${mixText(chart, hand)}.` : 'Your solver set plays it one way.',
+  }
 }
 
 const did = ({ position, move, committed }: HistoryEntry, raisesBefore: number): string => {

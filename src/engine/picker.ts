@@ -107,8 +107,8 @@ export function createPicker(set: ChartSet, rng: Rng, start: PickerStart, config
   /** Hands missed in this session, and the question number they come back at. */
   const returning = new Map<string, number>()
 
-  /** The rules that never bend. */
-  const allowed = (q: Question) => q.id !== asked.at(-1)?.id && (q.correct !== 'fold' || folds < maxFolds)
+  const isNew = (q: Question) => q.id !== asked.at(-1)?.id
+  const allowed = (q: Question) => isNew(q) && (q.correct !== 'fold' || folds < maxFolds)
 
   function missedBefore(): Question | undefined {
     for (const [id, due] of returning) {
@@ -122,7 +122,13 @@ export function createPicker(set: ChartSet, rng: Rng, start: PickerStart, config
 
   function fresh(): Question {
     const used = new Set(asked.map((q) => q.id))
-    let pool = questions.filter((q) => allowed(q) && !used.has(q.id))
+    // A small solver set can run out of questions, so the rules give way one at a time.
+    const rules = [(q: Question) => allowed(q) && !used.has(q.id), allowed, isNew, () => true]
+    let pool: Question[] = []
+    for (const rule of rules) {
+      pool = questions.filter(rule)
+      if (pool.length > 0) break
+    }
 
     const fromWeakest = rng.next() < config.weakShare
     if (fromWeakest) {

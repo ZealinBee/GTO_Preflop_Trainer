@@ -5,6 +5,7 @@ const TABS = [
   { path: '/', label: 'Train' },
   { path: '/stats', label: 'Stats' },
   { path: '/charts', label: 'Charts' },
+  { path: '/settings', label: 'Settings' },
 ]
 
 /** A screen with the tab bar. `footer` stays above the tabs while the content scrolls. */
@@ -14,7 +15,7 @@ export function Screen({ path, children, footer }: { path: string; children: Rea
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">{children}</main>
       {footer && <div className="shrink-0 px-4 pt-3 pb-3">{footer}</div>}
       <nav className="shrink-0 border-t border-line pb-[env(safe-area-inset-bottom)]">
-        <ul className="grid h-[52px] grid-cols-3">
+        <ul className="grid h-[52px] grid-cols-4">
           {TABS.map((tab) => (
             <li key={tab.path}>
               <a

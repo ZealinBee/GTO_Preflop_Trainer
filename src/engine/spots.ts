@@ -1,5 +1,5 @@
 import { ALL_HANDS, categoryOf, comboCount, dealHand, type Card, type HandCategory, type HandClass } from './cards'
-import { actionFor, type Action, type Chart, type ChartSet, type Node, type ProfileId } from './charts'
+import { actionFor, frequencyOf, type Action, type Chart, type ChartSet, type Node, type ProfileId } from './charts'
 import { borderlineDistance } from './distance'
 import { actsBefore, POSITIONS, type Position } from './positions'
 import type { Rng } from './rng'
@@ -80,13 +80,13 @@ export function lineupsFor(chart: Chart): Lineup[] {
 }
 
 function need(set: ChartSet, node: Node, hero: Position, villain?: Position): Chart {
-  const chart = set.find(node, hero, villain)
+  const chart = set.context(node, hero, villain)
   if (!chart) throw new Error(`No chart for ${node}, ${hero} against ${villain ?? 'nobody'}`)
   return chart
 }
 
 /** The raises and calls that lead to the decision, in order. A chart means "raise to that chart's size". */
-type Step = { position: Position; play: 'call' | Chart }
+type Step = { position: Position; play: 'call' | 'allin' | Chart }
 
 function stepsTo(set: ChartSet, node: Node, { hero, villain, third }: Lineup): Step[] {
   const open = (p: Position): Step => ({ position: p, play: need(set, 'unopened', p) })
@@ -109,7 +109,7 @@ function stepsTo(set: ChartSet, node: Node, { hero, villain, third }: Lineup): S
         open(hero),
         threeBet(villain, hero),
         fourBet(hero, villain),
-        { position: villain, play: need(set, 'facing_4bet', villain, hero) },
+        { position: villain, play: 'allin' },
       ]
     case 'facing_open_and_call':
       if (!third) throw new Error(`${node} needs a caller`)
@@ -136,8 +136,9 @@ export function tableFor(set: ChartSet, node: Node, lineup: Lineup): TableState 
       if (step.play === 'call') {
         move = { type: 'call' }
       } else {
-        const to = raiseTotal(state, position, step.play.raise)
-        if (to === undefined) throw new Error(`${step.play.id} has no raise size`)
+        const size = step.play === 'allin' ? ({ kind: 'allin' } as const) : step.play.raise
+        const to = raiseTotal(state, position, size)
+        if (to === undefined) throw new Error(`${node}: no raise size for ${position}`)
         move = { type: 'raise', to }
       }
     } else if (position === lineup.hero) {
@@ -153,7 +154,7 @@ export function possibleHands(set: ChartSet, node: Node, { hero, villain }: Line
   if (node === 'facing_3bet' || node === 'facing_jam') past.push(need(set, 'unopened', hero))
   if (node === 'facing_jam') past.push(need(set, 'facing_3bet', hero, villain))
   if (node === 'facing_4bet') past.push(need(set, 'facing_open', hero, villain))
-  return ALL_HANDS.filter((hand) => past.every((chart) => actionFor(chart, hand) === 'raise'))
+  return ALL_HANDS.filter((hand) => past.every((chart) => frequencyOf(chart, hand, 'raise') > 0))
 }
 
 export interface SpotChoice {

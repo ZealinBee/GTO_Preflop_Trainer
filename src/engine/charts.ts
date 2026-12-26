@@ -1,4 +1,4 @@
-import { ALL_HANDS, type HandClass } from './cards'
+import { ALL_HANDS, comboCount, TOTAL_COMBOS, type HandClass } from './cards'
 import { isPosition, type Position } from './positions'
 import { parseRange } from './range'
 
@@ -31,13 +31,17 @@ export interface Chart {
   villain: readonly Position[]
   raise: RaiseSize
   defaultAction: Action
-  /** Has an entry for all 169 hands. */
+  /** The best action for all 169 hands. */
   actions: ReadonlyMap<HandClass, Action>
+  /** Only in solver charts: how often each action is taken, adding up to 1. */
+  frequencies?: ReadonlyMap<HandClass, Frequencies>
   /** Set on a chart adjusted for one type of opponent. Its id is the baseline id, "@" and the profile. */
   profile?: ProfileId
   /** Why the adjusted answers differ from the baseline. */
   reason?: string
 }
+
+export type Frequencies = Partial<Record<Action, number>>
 
 export const PROFILE_IDS = ['regular', 'nit', 'loose_passive'] as const
 export type ProfileId = (typeof PROFILE_IDS)[number]
@@ -72,11 +76,13 @@ export interface ChartSet {
   against(chart: Chart, profile: ProfileId): Chart
   /** The chart for a spot, or undefined when the set has none. Never guesses. */
   find(node: Node, hero: Position, villain?: Position): Chart | undefined
+  /** Like `find`, but for the betting before a decision, which is never graded. May use the baseline charts. */
+  context(node: Node, hero: Position, villain?: Position): Chart | undefined
 }
 
 const oneOf = <T extends string>(list: readonly T[], text: string): text is T => (list as readonly string[]).includes(text)
 
-function parseRaise(raw: RawSpot['raiseTo'], fail: (why: string) => never): RaiseSize {
+export function parseRaise(raw: RawSpot['raiseTo'], fail: (why: string) => never): RaiseSize {
   if (raw === null) return { kind: 'none' }
   if (raw === 'allin') return { kind: 'allin' }
   if (typeof raw === 'number') return raw > 0 ? { kind: 'total', bb: raw } : fail(`raiseTo ${raw} is not a size`)
@@ -129,12 +135,18 @@ function compileOverride(raw: RawOverride, charts: readonly Chart[]): Chart[] {
 
 export function compileCharts(spots: readonly RawSpot[], overrides: readonly RawOverride[] = []): ChartSet {
   const charts = spots.map(compileChart)
-  const everything = [...charts, ...overrides.flatMap((o) => compileOverride(o, charts))]
+  return chartSetOf(charts, overrides.flatMap((o) => compileOverride(o, charts)))
+}
+
+/** Puts compiled charts together. `background` fills in the betting around spots these charts do not cover. */
+export function chartSetOf(charts: readonly Chart[], adjusted: readonly Chart[] = [], background?: ChartSet): ChartSet {
+  const everything = [...charts, ...adjusted]
   const ids = new Map(everything.map((c) => [c.id, c]))
   if (ids.size !== everything.length) throw new Error('Two charts share an id')
-  return {
+  const set: ChartSet = {
     charts,
     all: ids,
+    context: (node, hero, villain) => set.find(node, hero, villain) ?? background?.find(node, hero, villain),
     against: (chart, profile) => ids.get(`${chart.id}@${profile}`) ?? chart,
     byId(id) {
       const chart = ids.get(id)
@@ -151,6 +163,7 @@ export function compileCharts(spots: readonly RawSpot[], overrides: readonly Raw
       return matches[0]
     },
   }
+  return set
 }
 
 export function actionFor(chart: Chart, hand: HandClass): Action {
@@ -161,3 +174,20 @@ export function actionFor(chart: Chart, hand: HandClass): Action {
 
 export const handsWith = (chart: Chart, action: Action): HandClass[] =>
   ALL_HANDS.filter((hand) => chart.actions.get(hand) === action)
+
+export function frequencyOf(chart: Chart, hand: HandClass, action: Action): number {
+  if (chart.frequencies) return chart.frequencies.get(hand)?.[action] ?? 0
+  return actionFor(chart, hand) === action ? 1 : 0
+}
+
+/** Share of all combos that take an action, as a percentage. */
+export const actionPct = (chart: Chart, action: Action): number =>
+  (ALL_HANDS.reduce((sum, hand) => sum + comboCount(hand) * frequencyOf(chart, hand, action), 0) / TOTAL_COMBOS) * 100
+
+/** 0 to 1: how often the action is taken, compared with the most common one. Simplified charts give 0 or 1. */
+export const creditFor = (chart: Chart, hand: HandClass, action: Action): number =>
+  frequencyOf(chart, hand, action) / frequencyOf(chart, hand, actionFor(chart, hand))
+
+export type Grade = 'best' | 'acceptable' | 'mistake'
+
+export const gradeFor = (credit: number): Grade => (credit >= 0.95 ? 'best' : credit >= 0.3 ? 'acceptable' : 'mistake')

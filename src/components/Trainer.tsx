@@ -2,10 +2,11 @@
 
 import { use, useEffect, useEffectEvent, useReducer, useRef, useState, type MouseEvent } from 'react'
 import { browser } from 'react-dom'
-import { CHART_SET, charts, profiles } from '@/charts'
+import { charts, profiles } from '@/charts'
+import { SIMPLIFIED, useActiveCharts, type ActiveCharts } from '@/client/chartSets'
 import { lastMode, newId, progress } from '@/client/useProgress'
 import { DRILL, HANDS } from '@/config'
-import type { Action } from '@/engine/charts'
+import { creditFor, gradeFor, type Action, type ChartSet, type Grade } from '@/engine/charts'
 import { difficultyOf, NEW_RATING, rate, type Rating } from '@/engine/elo'
 import { explain, seatLine, situation } from '@/engine/explain'
 import { createDealer } from '@/engine/hands'
@@ -16,9 +17,10 @@ import type { Spot } from '@/engine/spots'
 import { MODES, type Mode } from '@/sync'
 import { ActionBar } from './ActionBar'
 import { HeroCards } from './Cards'
-import { Feedback } from './Feedback'
+import { Feedback, NAME } from './Feedback'
 import { Review, type Answer } from './Review'
 import { SpotStrip, Table } from './Table'
+import { quietButton } from './ui'
 
 /** `?seed=` makes a session repeatable, for tests. It also leaves history out of the choice of questions. */
 const query = (name: string) => new URLSearchParams(window.location.search).get(name)
@@ -33,6 +35,7 @@ function newSeed(): number {
 }
 
 interface Round {
+  charts: ActiveCharts
   key: string
   mode: Mode
   sessionId: string
@@ -49,32 +52,54 @@ interface Result {
   before: Rating | undefined
 }
 
-function newSource(seed: number, mode: Mode): SpotSource {
+function newSource(seed: number, mode: Mode, set: ChartSet): SpotSource {
   const rng = createRng(seed)
-  const length = DRILL.sessionLength
+  const length = fixedSeed() ? DRILL.sessionLength : progress().snapshot().settings.sessionLength
   if (mode === 'hands') return createDealer(charts, profiles, rng, length, HANDS)
   const { memory = EMPTY_MEMORY, ratings } = progress().snapshot()
   const start = fixedSeed() ? { memory: EMPTY_MEMORY, rating: NEW_RATING } : { memory, rating: ratings?.spots ?? NEW_RATING }
-  return createPicker(charts, rng, { length, ...start }, DRILL)
+  return createPicker(set, rng, { length, ...start }, DRILL)
 }
 
-function newRound(seed: number, mode: Mode): Round {
+function newRound(seed: number, mode: Mode, charts: ActiveCharts): Round {
   return {
+    charts,
     key: newId(),
     mode,
     sessionId: newId(),
     startedAt: new Date().toISOString(),
-    source: newSource(seed, mode),
+    source: newSource(seed, mode, charts.set),
     isReplay: false,
     handIds: [],
   }
 }
 
-/** Runs a session, its review, and any replays. Deals random questions, so it only renders in the browser. */
+/** Waits for the charts, then trains. Deals random questions, so it only renders in the browser. */
 export function Trainer({ onLeave }: { onLeave: () => void }) {
   use(browser('Questions are random, so the server has nothing to render.'))
+  const [mode] = useState(startingMode)
+  const active = useActiveCharts()
+  // Full hands always use the simplified charts.
+  const [held, hold] = useState(mode === 'hands' ? SIMPLIFIED : active)
+  // Keeps the charts it started with, so a settings change on another device cannot interrupt a session.
+  if (!held && active) hold(active)
+  const ready = held ?? active
+  if (ready) return <Sessions mode={mode} active={ready} onLeave={onLeave} />
+  return (
+    <main className="mx-auto flex h-dvh max-w-[480px] flex-col px-4 pt-[calc(28px+env(safe-area-inset-top))] pb-[calc(12px+env(safe-area-inset-bottom))]">
+      <h1 className="text-[22px] font-[650] tracking-[-0.01em]">Getting your solver set</h1>
+      <p className="mt-2 text-muted">It downloads once, then works without a connection. This needs you to be online.</p>
+      <button type="button" className={`${quietButton} mt-auto`} onClick={onLeave}>
+        Back
+      </button>
+    </main>
+  )
+}
+
+/** Runs a session, its review, and any replays. */
+function Sessions({ mode, active, onLeave }: { mode: Mode; active: ActiveCharts; onLeave: () => void }) {
   const [seed, setSeed] = useState(newSeed)
-  const [round, setRound] = useState(() => newRound(seed, startingMode()))
+  const [round, setRound] = useState(() => newRound(seed, mode, active))
   const [result, setResult] = useState<Result>()
 
   const start = (next: Round) => {
@@ -101,30 +126,31 @@ export function Trainer({ onLeave }: { onLeave: () => void }) {
 
   const { answers, before } = result
   const { isReplay } = round
-  const after = before && answers.reduce((r, a) => rate(r, { ...grade(a), isReplay }), before)
+  const { set } = round.charts
+  const after = before && answers.reduce((r, a) => rate(r, { ...grade(set, a), isReplay }), before)
   return (
     <Review
+      set={set}
       answers={answers}
       isReplay={isReplay}
       rating={before && after && !isReplay ? { from: before.elo, to: after.elo } : undefined}
       onReplay={(spots) => start({ ...round, key: newId(), source: replayOf(spots), isReplay: true })}
       onTrain={() => {
         setSeed(seed + 1)
-        start(newRound(seed + 1, round.mode))
+        start(newRound(seed + 1, mode, active))
       }}
       onLeave={onLeave}
     />
   )
 }
 
-/** The charts are simplified, so an answer is worth all or nothing. */
-const grade = ({ spot, chosen }: Answer) => ({
-  credit: chosen === spot.correct ? 1 : 0,
+const grade = (set: ChartSet, { spot, chosen }: Answer) => ({
+  credit: creditFor(set.byId(spot.chartId), spot.hand, chosen),
   difficulty: difficultyOf(spot.node, distanceOf(spot)),
 })
 const distanceOf = (spot: Spot) => (Number.isFinite(spot.distance) ? spot.distance : null)
 
-function record({ sessionId, isReplay, mode, handIds }: Round, answer: Answer, responseMs: number): void {
+function record({ sessionId, isReplay, mode, handIds, charts }: Round, answer: Answer, responseMs: number): void {
   const { spot, chosen } = answer
   const { villain } = spot.lineup
   progress().saveDecision({
@@ -133,7 +159,7 @@ function record({ sessionId, isReplay, mode, handIds }: Round, answer: Answer, r
     handId: spot.part ? (handIds[spot.part.hand] ??= newId()) : null,
     createdAt: new Date().toISOString(),
     mode,
-    chartSet: CHART_SET,
+    chartSet: charts.key,
     chartId: spot.chartId,
     handClass: spot.hand,
     heroPosition: spot.lineup.hero,
@@ -141,7 +167,7 @@ function record({ sessionId, isReplay, mode, handIds }: Round, answer: Answer, r
     villainProfile: villain ? (spot.profiles?.[villain] ?? 'regular') : null,
     chosenAction: chosen,
     correctAction: spot.correct,
-    ...grade(answer),
+    ...grade(charts.set, answer),
     distance: distanceOf(spot),
     responseMs: Math.round(responseMs),
     isReplay,
@@ -163,7 +189,7 @@ interface State {
   frame: number
 }
 type Event =
-  | { type: 'answer'; action: Action; correct: Action; index: number }
+  | { type: 'answer'; action: Action; grade: Grade; index: number }
   | { type: 'sheet' }
   | { type: 'next'; index: number; to: Phase }
   | { type: 'frame' }
@@ -175,7 +201,7 @@ function reduce(state: State, event: Event): State {
   switch (event.type) {
     case 'answer':
       if (phase !== 'deciding' || event.index !== answers.length) return state
-      return { ...state, phase: event.action === event.correct ? 'right' : 'reveal', answers: [...answers, event.action] }
+      return { ...state, phase: event.grade === 'mistake' ? 'reveal' : 'right', answers: [...answers, event.action] }
     case 'sheet':
       return phase === 'right' || phase === 'reveal' ? { ...state, phase: 'sheet' } : state
     case 'next':
@@ -208,6 +234,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   const index = unanswered ? answers.length : answers.length - 1
   const spot = spots[index] as Spot
   const chosen = answers[index]
+  const { set } = round.charts
   /** A fold needs no ending. Anything else shows how the hand finished. */
   const ending = spot?.correct === 'fold' ? undefined : spot?.part?.ending
   const afterThis: Phase = index + 1 === length ? 'over' : phaseFor(spots[index + 1])
@@ -224,8 +251,9 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
     }
     const given = { spot, chosen: action }
     record(round, given, performance.now() - shownAt.current)
-    round.source.answer(grade(given).credit)
-    send({ type: 'answer', action, correct: spot.correct, index })
+    const { credit } = grade(set, given)
+    round.source.answer(credit)
+    send({ type: 'answer', action, grade: gradeFor(credit), index })
   }
   const next = () => {
     if (phase === 'sheet' && performance.now() - sheetOpenedAt.current < DRILL.nextGuardMs) return
@@ -278,7 +306,8 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   }, [over])
   if (over) return null
 
-  const chart = charts.byId(spot.chartId)
+  const chart = set.byId(spot.chartId)
+  const graded = chosen && gradeFor(creditFor(chart, spot.hand, chosen))
   const sheet = phase === 'sheet'
   const { event, rest } = situation(spot)
   const table = frames?.[Math.min(frame, frames.length - 1)] ?? spot.table
@@ -321,7 +350,11 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
           <HeroCards key={spot.part ? `hand ${spot.part.hand}` : index} cards={spot.cards} />
           <p aria-live="polite" className="grid min-h-13 shrink-0 place-items-center px-4 text-center text-[15px] leading-[1.35] text-pretty text-muted">
             {phase === 'right' ? (
-              <span><b className="font-semibold text-ink">Right.</b> {explain(chart, spot).verdict}</span>
+              graded === 'acceptable' ? (
+                <span><b className="font-semibold text-ink">Acceptable.</b> {NAME[spot.correct]} is more common here.</span>
+              ) : (
+                <span><b className="font-semibold text-ink">Right.</b> {explain(chart, spot).verdict}</span>
+              )
             ) : phase === 'result' ? (
               <b className="font-semibold text-ink">{lastFrame && ending?.text}</b>
             ) : phase === 'watching' ? (
@@ -330,7 +363,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
               <span><b className="font-semibold text-ink">{event}</b> {rest}</span>
             )}
           </p>
-          <ActionBar legal={frames ? [] : spot.legal} lit={unanswered ? undefined : spot.correct} onChoose={answer} />
+          <ActionBar legal={frames ? [] : spot.legal} lit={unanswered ? undefined : graded === 'mistake' ? spot.correct : chosen} tick={graded !== 'acceptable'} onChoose={answer} />
         </div>
         {sheet && chosen && (
           <>

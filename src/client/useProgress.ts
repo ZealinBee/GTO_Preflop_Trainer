@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import type { Mode, SyncRequest, SyncResponse } from '../sync'
+import { DEFAULT_SETTINGS, type Mode, type State, type SyncRequest, type SyncResponse } from '../sync'
 import { LockedError, Progress, type Snapshot } from './progress'
 
 async function send(batch: SyncRequest): Promise<SyncResponse> {
@@ -18,6 +18,14 @@ async function send(batch: SyncRequest): Promise<SyncResponse> {
   return (await response.json()) as SyncResponse
 }
 
+/** Calls an endpoint that changes something and answers with the new state, then takes that state over. */
+export async function change(path: string, init: RequestInit): Promise<Response> {
+  const response = await fetch(path, { ...init, signal: AbortSignal.timeout(30_000) })
+  if (response.status === 401) window.location.assign('/unlock')
+  if (response.ok) progress().adopt((await response.clone().json()) as State)
+  return response
+}
+
 let shared: Progress | undefined
 
 export function progress(): Progress {
@@ -31,7 +39,9 @@ export function progress(): Progress {
   return shared
 }
 
-const NOTHING: Snapshot = { ratings: undefined, memory: undefined, waiting: 0, stuck: false, locked: false }
+const NOTHING: Snapshot = {
+  settings: DEFAULT_SETTINGS,
+  ratings: undefined, memory: undefined, waiting: 0, stuck: false, locked: false }
 
 export const useProgress = (): Snapshot =>
   useSyncExternalStore(

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('nothing opens without the cookie', async ({ page, request }) => {
-  for (const path of ['/', '/train', '/stats', '/charts', '/nowhere']) {
+  for (const path of ['/', '/train', '/stats', '/charts', '/settings', '/nowhere']) {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.status(), path).toBe(307)
     expect(response.headers().location).toBe('/unlock')
@@ -11,6 +11,13 @@ test('nothing opens without the cookie', async ({ page, request }) => {
   expect(await sync.json()).toEqual({ error: 'locked' })
 
   expect((await request.get('/api/stats?mode=spots')).status()).toBe(401)
+  expect((await request.get('/api/export')).status()).toBe(401)
+  expect((await request.patch('/api/settings', { data: { sessionLength: 10 } })).status()).toBe(401)
+  expect((await request.get('/api/chart-sets')).status()).toBe(401)
+  expect((await request.post('/api/chart-sets', { data: '{}' })).status()).toBe(401)
+  const set = '/api/chart-sets/00000000-0000-4000-8000-000000000000'
+  expect((await request.get(set)).status()).toBe(401)
+  expect((await request.delete(set)).status()).toBe(401)
 
   await page.goto('/train')
   await expect(page).toHaveURL('/unlock')

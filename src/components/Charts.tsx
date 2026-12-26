@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { charts, profiles } from '@/charts'
+import { profiles } from '@/charts'
+import { SIMPLIFIED, useActiveCharts } from '@/client/chartSets'
 import type { HandClass } from '@/engine/cards'
-import { actionFor, handsWith, NODES, PROFILE_IDS, type Node, type ProfileId } from '@/engine/charts'
-import { actionText, chartTitle, NODE_LABELS } from '@/engine/explain'
+import { actionFor, actionPct, NODES, PROFILE_IDS, type ChartSet, type Node, type ProfileId } from '@/engine/charts'
+import { actionText, chartTitle, mixText, NODE_LABELS } from '@/engine/explain'
 import { POSITIONS, type Position } from '@/engine/positions'
-import { rangePct } from '@/engine/range'
 import { lineupsFor } from '@/engine/spots'
 import { RangeGrid } from './RangeGrid'
 import { Screen } from './Screen'
@@ -19,7 +19,7 @@ const keep = (options: Position[], chosen: Position | undefined) =>
   chosen && options.includes(chosen) ? chosen : (options[0] as Position)
 
 /** Turns the choices on screen into a chart, plus only the pickers that would change it. */
-function resolve(node: Node, wantHero?: Position, wantVillain?: Position, profile: ProfileId = 'regular') {
+function resolve(charts: ChartSet, node: Node, wantHero?: Position, wantVillain?: Position, profile: ProfileId = 'regular') {
   const inNode = charts.charts.filter((c) => c.node === node)
   const lineups = inNode.flatMap((chart) => lineupsFor(chart).map((lineup) => ({ chart, ...lineup })))
   const heroes = inOrder(lineups.map((l) => l.hero))
@@ -38,17 +38,47 @@ function resolve(node: Node, wantHero?: Position, wantVillain?: Position, profil
   }
 }
 
-function startingPoint(id: string | undefined) {
+function startingPoint(charts: ChartSet, id: string | undefined) {
   const chart = id ? charts.all.get(id) : undefined
   const lineup = chart && lineupsFor(chart)[0]
-  return { node: chart?.node ?? ('unopened' as Node), hero: lineup?.hero, villain: lineup?.villain, profile: chart?.profile ?? ('regular' as ProfileId) }
+  return { node: chart?.node ?? NODES.find((n) => charts.charts.some((c) => c.node === n)) ?? 'unopened', hero: lineup?.hero, villain: lineup?.villain, profile: chart?.profile ?? ('regular' as ProfileId) }
 }
 
-export function Charts({ startAt }: { startAt?: string }) {
-  const [want, setWant] = useState(() => startingPoint(startAt))
+interface Props {
+  startAt?: string
+  /** Start with the simplified charts, even in solver mode. */
+  simplified?: boolean
+}
+
+export function Charts({ startAt, simplified = false }: Props) {
+  const active = useActiveCharts()
+  const solver = active?.name ? active : undefined
+  const [source, setSource] = useState<'simplified' | 'solver'>(simplified ? 'simplified' : 'solver')
+  const shown = source === 'solver' && solver ? solver : SIMPLIFIED
+  return (
+    <Screen path="/charts">
+      {solver && (
+        <div className="pt-3">
+          <Segmented
+            label="Which charts"
+            options={['simplified', 'solver']}
+            names={{ simplified: 'Simplified', solver: 'Solver' }}
+            value={source}
+            onChange={setSource}
+          />
+        </div>
+      )}
+      <Browser key={shown.key} charts={shown.set} startAt={startAt} />
+    </Screen>
+  )
+}
+
+function Browser({ charts, startAt }: { charts: ChartSet; startAt?: string }) {
+  const [want, setWant] = useState(() => startingPoint(charts, startAt))
   const [hand, setHand] = useState<HandClass>()
-  const { chart, adjusted, hero, villain, heroes, villains } = resolve(want.node, want.hero, want.villain, want.profile)
-  const raises = handsWith(chart, 'raise')
+  const { chart, adjusted, hero, villain, heroes, villains } = resolve(charts, want.node, want.hero, want.villain, want.profile)
+  const raises = actionPct(chart, 'raise')
+  const nodes = NODES.filter((node) => charts.charts.some((c) => c.node === node))
 
   // A link from Home can land on a scenario that starts off screen.
   const scenario = useRef<HTMLButtonElement>(null)
@@ -58,9 +88,9 @@ export function Charts({ startAt }: { startAt?: string }) {
   }, [])
 
   return (
-    <Screen path="/charts">
+    <>
       <div role="group" aria-label="Scenario" className="-mx-4 flex shrink-0 gap-1.5 overflow-x-auto px-4 pt-3 pb-2 [scrollbar-width:none]">
-        {NODES.map((node) => (
+        {nodes.map((node) => (
           <button
             key={node}
             ref={node === want.node ? scenario : undefined}
@@ -97,18 +127,18 @@ export function Charts({ startAt }: { startAt?: string }) {
         {hand ? (
           <>
             <b className="mr-2 font-[650] text-ink">{hand}</b>
-            <span className="text-ink">{actionText(chart, actionFor(chart, hand))}</span>
+            <span className="text-ink">{chart.frequencies ? mixText(chart, hand) : actionText(chart, actionFor(chart, hand))}</span>
           </>
-        ) : raises.length > 0 ? (
-          `${actionText(chart, 'raise')} with ${rangePct(raises).toFixed(1)}% of hands`
+        ) : raises > 0 ? (
+          `${actionText(chart, 'raise')} with ${raises.toFixed(1)}% of hands`
         ) : (
-          'Call or fold only'
+          'No raises here'
         )}
       </p>
       {chart.reason && <p className="-mt-1.5 mb-3 text-[13px] leading-[1.4] text-muted">{chart.reason}</p>}
       <RangeGrid chart={chart} hand={hand} onPick={setHand} />
       <p className="mt-3 pb-4 text-center text-[13px] text-muted">Tap a hand, or slide across the grid.</p>
-    </Screen>
+    </>
   )
 }
 

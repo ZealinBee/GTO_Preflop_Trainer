@@ -71,7 +71,7 @@ describe('chart names', () => {
 
   it('gives sizes', () => {
     expect(actionText(charts.byId('rfi_BTN'), 'raise')).toBe('Raise to 2.5bb')
-    expect(actionText(charts.byId('SB_vs_BB_3bet'), 'raise')).toBe('Raise to 2.6x the 3-bet')
+    expect(actionText(charts.byId('SB_vs_BB_3bet'), 'raise')).toBe('Raise to 2.6x their bet')
     expect(actionText(charts.byId('facing_4bet'), 'raise')).toBe('Raise all-in')
     expect(actionText(charts.byId('iso_BB'), 'check')).toBe('Check')
   })

@@ -1,10 +1,13 @@
 import { NEW_RATING, rate, type Rating } from '../engine/elo'
 import { remember, type Memory } from '../engine/memory'
-import { MAX_BATCH, MODES, type DecisionRecord, type Mode, type SessionRecord, type SyncRequest, type SyncResponse } from '../sync'
+import { solverKey } from '../engine/solver'
+import {
+  DEFAULT_SETTINGS, MAX_BATCH, type DecisionRecord, type Mode, type SessionRecord, type Settings, type State, type SyncRequest, type SyncResponse,
+} from '../sync'
 
 const QUEUE = { session: 'preflop.queue.session.', decision: 'preflop.queue.decision.' }
 const REJECTED = 'preflop.rejected.'
-/** The last ratings and memory the server sent. */
+/** The last ratings, memory and settings the server sent. */
 const KNOWN = 'preflop.known'
 
 /** Waits this long after an answer, so quick answers travel together. */
@@ -17,6 +20,8 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | '
 export class LockedError extends Error {}
 
 export interface Snapshot {
+  /** The defaults until this device has heard from the server. */
+  settings: Settings
   /** Undefined until this device has heard from the server once. */
   ratings: Record<Mode, Rating> | undefined
   /** What past single-spot answers say about where to train next. Also undefined until then. */
@@ -74,6 +79,12 @@ export class Progress {
     this.schedule(BATCH_MS)
   }
 
+  /** Takes over what the server says after a change made outside a save. */
+  adopt({ ratings, memory, settings }: State): void {
+    this.put(KNOWN, JSON.stringify({ ratings, memory, settings }))
+    this.changed()
+  }
+
   /** Sends everything waiting, and fetches the ratings even when nothing is. */
   async flush(): Promise<void> {
     if (this.sending) return
@@ -86,13 +97,14 @@ export class Progress {
         const sessions = this.queued<SessionRecord>(QUEUE.session).slice(0, MAX_BATCH)
         const decisions = this.decisions().slice(0, MAX_BATCH)
         const reply = await this.send({ sessions: sessions.map((e) => e.value), decisions: decisions.map((e) => e.value) })
-        this.settle([...sessions, ...decisions], reply)
+        const current = this.settle([...sessions, ...decisions], reply)
         this.failures = 0
         this.locked = false
         const left = this.queued(QUEUE.session).length + this.decisions().length
         // Stop if the server confirmed nothing, instead of asking again in a tight loop.
-        more = left > 0 && reply.saved.length + reply.rejected.length > 0
-        if (left > 0 && !more) this.failures = 1
+        const stalled = left > 0 && reply.saved.length + reply.rejected.length === 0
+        more = !current || (left > 0 && !stalled)
+        if (stalled) this.failures = 1
         this.changed()
       }
     } catch (error) {
@@ -116,7 +128,8 @@ export class Progress {
     }, ms)
   }
 
-  private settle(sent: Entry<SessionRecord | DecisionRecord>[], reply: SyncResponse): void {
+  /** Returns false when settings changed while the reply was on its way, so what it says is out of date. */
+  private settle(sent: Entry<SessionRecord | DecisionRecord>[], reply: SyncResponse): boolean {
     const saved = new Set(reply.saved)
     const rejected = new Set(reply.rejected)
     for (const { key, raw, value } of sent) {
@@ -125,7 +138,9 @@ export class Progress {
       if (rejected.has(value.id)) this.put(REJECTED + value.id, raw)
       if (saved.has(value.id) || rejected.has(value.id)) this.remove(key)
     }
-    this.put(KNOWN, JSON.stringify({ ratings: reply.ratings, memory: reply.memory }))
+    if (reply.settings.updatedAt < this.current.settings.updatedAt) return false
+    this.put(KNOWN, JSON.stringify({ ratings: reply.ratings, memory: reply.memory, settings: reply.settings }))
+    return true
   }
 
   private decisions(): Entry<DecisionRecord>[] {
@@ -159,15 +174,20 @@ export class Progress {
     const waiting = this.decisions().map((e) => e.value)
     let ratings: Snapshot['ratings']
     let memory: Snapshot['memory']
+    let settings = DEFAULT_SETTINGS
     try {
-      const known = JSON.parse(this.get(KNOWN) ?? 'null') as Pick<SyncResponse, 'ratings' | 'memory'> | null
+      const known = JSON.parse(this.get(KNOWN) ?? 'null') as (Omit<State, 'settings'> & Partial<State>) | null
       if (known) {
         const rated = (mode: Mode) => waiting.filter((d) => d.mode === mode).reduce(rate, known.ratings[mode] ?? NEW_RATING)
-        ratings = { spots: rated(MODES[0]), hands: rated(MODES[1]) }
-        memory = waiting.filter((d) => d.mode === 'spots').reduce(remember, known.memory)
+        ratings = { spots: rated('spots'), hands: rated('hands') }
+        settings = known.settings ?? DEFAULT_SETTINGS
+        const { chartMode, activeSetId } = settings
+        const inUse = (d: DecisionRecord) =>
+          chartMode === 'solver' && activeSetId ? d.chartSet === solverKey(activeSetId) : !d.chartSet.startsWith('solver:')
+        memory = waiting.filter((d) => d.mode === 'spots' && inUse(d)).reduce(remember, known.memory)
       }
     } catch { /* treat a damaged copy as unknown */ }
-    return { ratings, memory, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
+    return { settings, ratings, memory, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
   }
 
   private changed(): void {

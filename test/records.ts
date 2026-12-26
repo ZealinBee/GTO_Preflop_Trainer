@@ -1,3 +1,4 @@
+import type { SolverSet } from '../src/engine/solver'
 import type { DecisionRecord, SessionRecord } from '../src/sync'
 
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -14,3 +15,12 @@ export const decision = (n: number, change: Partial<DecisionRecord> = {}): Decis
   correctAction: n % 3 ? 'raise' : 'fold', credit: n % 3 ? 1 : 0, distance: 1, difficulty: 1500, responseMs: 900, isReplay: false,
   ...change,
 })
+
+/** The example from the handoff. */
+export const HANDOFF_SET: SolverSet = {
+  name: 'My 100bb set',
+  stackBb: 100,
+  spots: [
+    { id: 'rfi_BTN', node: 'unopened', hero: ['BTN'], villain: [], raiseTo: 2.5, hands: { K9o: { raise: 1 }, K7o: { raise: 0.4, fold: 0.6 } } },
+  ],
+}

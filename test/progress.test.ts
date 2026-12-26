@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LockedError, Progress, type StorageLike } from '../src/client/progress'
 import { NEW_RATING, rate, type Rating } from '../src/engine/elo'
 import { EMPTY_MEMORY, remember } from '../src/engine/memory'
-import type { DecisionRecord, SyncRequest, SyncResponse } from '../src/sync'
+import { DEFAULT_SETTINGS, type DecisionRecord, type Settings, type SyncRequest, type SyncResponse } from '../src/sync'
 import { at, decision, session } from './records'
 
 class FakeStorage implements StorageLike {
@@ -23,13 +23,14 @@ class FakeServer {
   stored = new Map<string, DecisionRecord>()
   online = true
   loseReply = false
+  settings: Settings = DEFAULT_SETTINGS
   calls = 0
   send = async ({ sessions, decisions }: SyncRequest): Promise<SyncResponse> => {
     this.calls++
     if (!this.online) throw new Error('offline')
     for (const d of decisions) this.stored.set(d.id, d)
     if (this.loseReply) throw new Error('the reply was lost')
-    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING }, memory: this.memory() }
+    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING }, memory: this.memory(), settings: this.settings }
   }
   memory = () => [...this.stored.values()].reduce(remember, EMPTY_MEMORY)
   rating = (): Rating => [...this.stored.values()].reduce(rate, NEW_RATING)
@@ -119,12 +120,43 @@ describe('Progress', () => {
 
   it('sets rejected answers aside without losing them', async () => {
     const p = new Progress(storage, async ({ decisions }) => ({
-      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY,
+      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY, settings: DEFAULT_SETTINGS,
     }))
     p.saveDecision(decision(1))
     await p.flush()
     expect(p.snapshot().waiting).toBe(0)
     expect([...storage.map.keys()].some((k) => k.startsWith('preflop.rejected.'))).toBe(true)
+  })
+
+  it('does not let a slow save undo a settings change', async () => {
+    let release = () => {}
+    const p = new Progress(storage, async (batch) => {
+      const reply = await server.send(batch)
+      await new Promise<void>((resolve) => (release = resolve))
+      return reply
+    })
+    p.saveDecision(decision(1))
+    const flushing = p.flush()
+    await vi.advanceTimersByTimeAsync(0)
+    server.settings = { ...DEFAULT_SETTINGS, sessionLength: 40, updatedAt: at(5) }
+    p.adopt({ ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY, settings: server.settings })
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(p.snapshot().settings.sessionLength).toBe(40)
+    release()
+    await flushing
+    // It asked again, so the rating includes the answer too.
+    expect(p.snapshot()).toMatchObject({ waiting: 0, settings: { sessionLength: 40 }, ratings: { spots: { count: 1 } } })
+  })
+
+  it('leaves answers graded by other charts out of what to train next', async () => {
+    const p = new Progress(storage, server.send)
+    await p.flush()
+    const id = '00000000-0000-4000-8000-000000000abc'
+    p.saveDecision(decision(3, { chartSet: `solver:${id}` }))
+    expect(p.snapshot().memory).toEqual(EMPTY_MEMORY)
+    p.adopt({ ...p.snapshot(), ratings: p.snapshot().ratings!, memory: EMPTY_MEMORY, settings: { ...DEFAULT_SETTINGS, chartMode: 'solver', activeSetId: id, updatedAt: at(1) } })
+    expect(Object.keys(p.snapshot().memory!.misses)).toHaveLength(1)
   })
 
   it('stops trying when the passcode is needed, and keeps the answers', async () => {

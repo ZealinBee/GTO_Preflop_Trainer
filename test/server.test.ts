@@ -8,10 +8,14 @@ import { EMPTY_MEMORY, remember } from '../src/engine/memory'
 import type { Db } from '../src/server/db'
 import { LOGIN_LIMIT, tryLogin } from '../src/server/login-limit'
 import { saveProgress } from '../src/server/progress'
+import { exportJson } from '../src/server/export'
+import { addChartSet, changeSettings, deleteChartSet, listChartSets, readChartSet } from '../src/server/settings'
+import { readSolverSet } from '../src/server/solver-import'
 import { readStats } from '../src/server/stats'
 import * as schema from '../src/server/schema'
 import type { DecisionRecord } from '../src/sync'
-import { decision, session, uuid } from './records'
+import { DEFAULT_SETTINGS } from '../src/sync'
+import { decision, HANDOFF_SET, session, uuid } from './records'
 
 /** The committed migrations, on a real Postgres running in memory. */
 let db: Db
@@ -133,6 +137,112 @@ describe('readStats', () => {
     const all = await rows()
     expect((await readStats(db, 'spots')).ratings).toEqual([all[3]!, all[9]!].map((r) => ({ at: r.createdAt.toISOString(), elo: r.eloAfter })))
   })
+})
+
+describe('settings', () => {
+  it('start at the defaults and change one at a time', async () => {
+    expect((await save([], [])).settings).toEqual(DEFAULT_SETTINGS)
+    await changeSettings(db, { sessionLength: 30 })
+    const state = await changeSettings(db, { reviewedCharts: 'draft-1' })
+    expect(state!.settings).toMatchObject({ sessionLength: 30, reviewedCharts: 'draft-1', chartMode: 'simplified' })
+    expect(state!.settings.updatedAt > DEFAULT_SETTINGS.updatedAt).toBe(true)
+  })
+
+  it('work both ratings out again from a new start', async () => {
+    await save(range(1, 40))
+    const state = await changeSettings(db, { startElo: 1500 })
+    const want = range(1, 40).reduce(rate, { elo: 1500, count: 0 })
+    expect(state!.ratings.spots.elo).toBeCloseTo(want.elo, 9)
+    expect(state!.ratings.hands).toEqual({ elo: 1500, count: 0 })
+    // Later answers carry on from there.
+    expect((await save([decision(41)])).ratings.spots.elo).toBeCloseTo(rate(want, decision(41)).elo, 9)
+  })
+
+  it('refuse solver mode without a set', async () => {
+    expect(await changeSettings(db, { chartMode: 'solver' })).toBeUndefined()
+    expect(await changeSettings(db, { activeSetId: uuid(5) })).toBeUndefined()
+  })
+})
+
+describe('solver sets', () => {
+  it('are stored, chosen, used and deleted', async () => {
+    const { settings } = await addChartSet(db, HANDOFF_SET)
+    const id = settings.activeSetId!
+    expect(settings.chartMode).toBe('simplified')
+    expect(await listChartSets(db)).toMatchObject([{ id, name: 'My 100bb set', spots: 1 }])
+    expect(await readChartSet(db, id)).toEqual(HANDOFF_SET)
+
+    expect((await changeSettings(db, { chartMode: 'solver' }))!.settings.chartMode).toBe('solver')
+    // A second import does not take over from the set in use.
+    expect((await addChartSet(db, { ...HANDOFF_SET, name: 'Other' })).settings.activeSetId).toBe(id)
+
+    expect((await deleteChartSet(db, id)).settings).toMatchObject({ chartMode: 'simplified', activeSetId: null })
+    expect(await listChartSets(db)).toHaveLength(1)
+  })
+
+  it('keep their own memory and stats, but share the rating', async () => {
+    const id = (await addChartSet(db, HANDOFF_SET)).settings.activeSetId!
+    await save([decision(3), decision(6, { chartSet: `solver:${id}`, handClass: 'K7o' })])
+    const simplified = await save([], [])
+    expect(Object.keys(simplified.memory.misses)).toEqual(['rfi_BTN|K9o'])
+    expect((await readStats(db, 'spots')).answers).toBe(1)
+
+    const solver = (await changeSettings(db, { chartMode: 'solver' }))!
+    expect(Object.keys(solver.memory.misses)).toEqual(['rfi_BTN|K7o'])
+    expect(solver.ratings).toEqual(simplified.ratings)
+    const stats = await readStats(db, 'spots')
+    expect(stats.byNode.find((n) => n.node === 'unopened')).toMatchObject({ right: 0, total: 1 })
+  })
+})
+
+describe('import', () => {
+  const read = (change: (set: any) => void) => {
+    const set = structuredClone(HANDOFF_SET)
+    change(set)
+    const result = readSolverSet(JSON.stringify(set))
+    return 'problems' in result ? result.problems : []
+  }
+  it('accepts the example from the handoff', () => expect(read(() => {})).toEqual([]))
+
+  it.each<[string, (set: any) => void, object]>([
+    ['frequencies that do not add up', (s) => (s.spots[0].hands.K7o = { raise: 0.4, fold: 0.5 }), { spot: 'rfi_BTN', hand: 'K7o', message: 'frequencies add up to 0.9 instead of 1' }],
+    ['a hand that does not exist', (s) => (s.spots[0].hands['9Ko'] = { raise: 1 }), { spot: 'rfi_BTN', hand: '9Ko' }],
+    ['an unknown action', (s) => (s.spots[0].hands.K7o = { shove: 1 }), { spot: 'rfi_BTN', hand: 'K7o' }],
+    ['a frequency above 1', (s) => (s.spots[0].hands.K7o = { raise: 40, fold: 60 }), { spot: 'rfi_BTN', hand: 'K7o' }],
+    ['an unknown node', (s) => (s.spots[0].node = 'rfi'), { spot: 'rfi_BTN' }],
+    ['an unknown position', (s) => (s.spots[0].hero = ['MP']), { spot: 'rfi_BTN' }],
+    ['another stack depth', (s) => (s.stackBb = 40), { message: 'stackBb is 40, but this app only plays 100bb deep' }],
+    ['a raise that is too small', (s) => (s.spots[0].raiseTo = 1.5), { spot: 'rfi_BTN' }],
+    ['raises without a size', (s) => (s.spots[0].raiseTo = null), { spot: 'rfi_BTN', hand: 'K9o', message: 'raises, but the spot has no raiseTo' }],
+    ['a check facing a bet', (s) => (s.spots[0].hands.K7o = { check: 1 }), { spot: 'rfi_BTN', hand: 'K7o' }],
+    ['a repeated spot', (s) => s.spots.push(structuredClone(s.spots[0])), { spot: 'rfi_BTN', message: 'is used by two spots' }],
+    ['two spots for the same seats', (s) => s.spots.push({ ...structuredClone(s.spots[0]), id: 'again' }), { spot: 'again', message: 'covers the same seats as rfi_BTN' }],
+    ['seats that cannot meet', (s) => Object.assign(s.spots[0], { node: 'facing_open', hero: ['UTG'], villain: ['BB'] }), { spot: 'rfi_BTN' }],
+  ])('names the place of %s', (_, change, want) => {
+    const problems = read(change)
+    expect(problems[0]).toMatchObject(want)
+  })
+
+  it('reports every bad hand, not only the first', () =>
+    expect(read((s) => Object.assign(s.spots[0].hands, { K8o: { raise: 0.5 }, K6o: { raise: 0.5 } }))).toHaveLength(2))
+  it('copes with files that are not sets', () => {
+    for (const text of ['', 'hello', '[]', '{}', 'null', '{"spots":5}']) expect('problems' in readSolverSet(text), text).toBe(true)
+  })
+})
+
+describe('export', () => {
+  it('holds everything as one JSON file, whatever its length', async () => {
+    const many = Array.from({ length: 2500 }, (_, i) => decision(i + 1))
+    for (let i = 0; i < many.length; i += 100) await save(many.slice(i, i + 100))
+    await addChartSet(db, HANDOFF_SET)
+    await tryLogin(db, 'a', () => false)
+    let text = ''
+    for await (const piece of exportJson(db)) text += piece
+    const data = JSON.parse(text)
+    expect(data.decisions.map((d: { id: string }) => d.id)).toEqual(many.map((d) => d.id))
+    expect(data).toMatchObject({ sessions: [{ id: uuid(901) }], chartSets: [{ name: 'My 100bb set' }], settings: { sessionLength: 20 } })
+    expect(text).not.toContain('login')
+  }, 30_000)
 })
 
 describe('tryLogin', () => {

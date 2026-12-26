@@ -1,5 +1,5 @@
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react'
-import { charts } from '@/charts'
+import { SIMPLIFIED, useActiveCharts } from '@/client/chartSets'
 import { linkTo } from '@/client/navigate'
 import { progress, useLastMode } from '@/client/useProgress'
 import { chartTitle, NODE_LABELS } from '@/engine/explain'
@@ -51,7 +51,7 @@ function ModeStats({ mode }: { mode: Mode }) {
   return (
     <>
       {stats ? (
-        <Report stats={stats} />
+        <Report stats={stats} mode={mode} />
       ) : failed ? (
         <div>
           <p className="text-muted">Your stats could not be loaded. They need a connection.</p>
@@ -73,9 +73,13 @@ function ModeStats({ mode }: { mode: Mode }) {
   )
 }
 
-function Report({ stats }: { stats: StatsData }) {
-  if (stats.answers === 0) return <p className="text-muted">Your stats appear here after your first session.</p>
-  const known = charts.all
+function Report({ stats, mode }: { stats: StatsData; mode: Mode }) {
+  const active = useActiveCharts()
+  const graded = mode === 'hands' ? SIMPLIFIED : active
+  if (stats.answers === 0 && stats.ratings.length === 0) return <p className="text-muted">Your stats appear here after your first session.</p>
+  const known = graded?.set.all ?? new Map()
+  /** Full hands link to the simplified charts even while solver mode is on. */
+  const linkFor = (id: string) => linkTo(`/charts?chart=${encodeURIComponent(id)}${mode === 'hands' ? '&from=simplified' : ''}`)
   const missed = stats.mostMissed.filter((m) => known.has(m.chartId))
   return (
     <div className="grid gap-7 pb-6">
@@ -88,7 +92,7 @@ function Report({ stats }: { stats: StatsData }) {
       <Section title="Accuracy by position">
         {stats.byPosition.map(({ position, ...t }) => <Bar key={position} label={position} tally={t} />)}
         <p className="mt-2 text-[13px] text-muted">
-          {stats.answers === 1 ? 'From your only answer so far.' : `From your last ${stats.answers} answers, not counting replays.`}
+          {stats.answers === 1 ? 'From your only answer so far.' : `From your last ${stats.answers} answers${graded?.name ? ` graded by ${graded.name}` : ''}, not counting replays.`}
         </p>
       </Section>
       {missed.length > 0 && (
@@ -96,7 +100,7 @@ function Report({ stats }: { stats: StatsData }) {
           <ul className="mt-1">
             {missed.map((m) => (
               <li key={m.chartId + m.handClass} className="border-t border-line">
-                <a {...linkTo(`/charts?chart=${m.chartId}`)} className="flex min-h-14 items-center justify-between gap-3 py-2">
+                <a {...linkFor(m.chartId)} className="flex min-h-14 items-center justify-between gap-3 py-2">
                   <span>
                     <span className="block leading-[1.3] font-[550]">{m.handClass}</span>
                     <span className="block text-[13px] text-muted">{chartTitle(known.get(m.chartId)!)}</span>

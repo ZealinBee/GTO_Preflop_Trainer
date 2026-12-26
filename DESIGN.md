@@ -168,7 +168,7 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Home.** The rating is at the top, with "A personal training score, not a real poker rating." under it. The three weakest areas come next, and each opens its chart. The mode switch and Train sit in the thumb zone above the tab bar. Before there is any history, the weak-areas space reads: "Your weakest areas appear here after your first session."
 
-**Tab bar.** Train, Stats and Charts, as text only. Settings joins with milestone 6. Hidden during a session and its review.
+**Tab bar.** Train, Stats, Charts and Settings, as text only. Hidden during a session and its review.
 
 **Session review.** Score and rating change, then every mistake as cards, spot, what you did and what was right. Tapping a row opens the feedback sheet for it. The main button is "Replay 4 mistakes", and "Done" returns Home. With no mistakes, the space reads "No mistakes this session." and the main button is "Train again".
 

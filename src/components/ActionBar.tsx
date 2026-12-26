@@ -11,12 +11,14 @@ const amountText = ({ action, amount }: LegalAction) =>
 
 interface Props {
   legal: readonly LegalAction[]
-  /** The right answer, once there is an answer to show. Before that every button looks the same. */
+  /** The button to light once there is an answer to show. Before that every button looks the same. */
   lit?: Action
+  /** Left out when the choice was only acceptable. */
+  tick?: boolean
   onChoose: (action: Action) => void
 }
 
-export function ActionBar({ legal, lit, onChoose }: Props) {
+export function ActionBar({ legal, lit, tick, onChoose }: Props) {
   return (
     <div className="grid shrink-0 grid-cols-3 grid-rows-[64px] gap-2 px-4 pb-[calc(12px+env(safe-area-inset-bottom))]">
       {legal.map((option) => {
@@ -38,7 +40,7 @@ export function ActionBar({ legal, lit, onChoose }: Props) {
             className={`relative row-start-1 flex h-16 flex-col items-center justify-center rounded-xl text-[17px] leading-tight font-[650] ${COLUMN[action]} ${look}`}
           >
             <span className="flex items-center gap-1.5">
-              {lit === action && (
+              {lit === action && tick && (
                 <svg viewBox="0 0 16 16" className="size-[15px]" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M2.5 8.500l3.700 3.700L13.500 4" />
                 </svg>

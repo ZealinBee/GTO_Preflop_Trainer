@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import { charts } from '@/charts'
-import type { Action } from '@/engine/charts'
+import { creditFor, gradeFor, type Action, type ChartSet } from '@/engine/charts'
 import { spotTitle } from '@/engine/explain'
 import type { Spot } from '@/engine/spots'
 import { MiniCards } from './Cards'
@@ -49,6 +48,8 @@ function RatingChange({ from, to }: { from: number; to: number }) {
 }
 
 interface Props {
+  /** The charts the answers were graded with. */
+  set: ChartSet
   answers: readonly Answer[]
   isReplay: boolean
   /** Missing after a replay, which is not rated, and when the rating is not known yet. */
@@ -58,9 +59,11 @@ interface Props {
   onLeave: () => void
 }
 
-export function Review({ answers, isReplay, rating, onReplay, onTrain, onLeave }: Props) {
+export function Review({ set, answers, isReplay, rating, onReplay, onTrain, onLeave }: Props) {
   const [open, setOpen] = useState<Answer>()
-  const mistakes = answers.filter((a) => a.chosen !== a.spot.correct)
+  const gradeOf = ({ spot, chosen }: Answer) => gradeFor(creditFor(set.byId(spot.chartId), spot.hand, chosen))
+  const mistakes = answers.filter((a) => gradeOf(a) === 'mistake')
+  const acceptable = answers.filter((a) => gradeOf(a) === 'acceptable').length
 
   if (open) {
     return (
@@ -68,7 +71,7 @@ export function Review({ answers, isReplay, rating, onReplay, onTrain, onLeave }
         <SpotStrip table={open.spot.table} hero={open.spot.lineup.hero} always />
         <Feedback
           spot={open.spot}
-          chart={charts.byId(open.spot.chartId)}
+          chart={set.byId(open.spot.chartId)}
           chosen={open.chosen}
           nextLabel="Back to the review"
           onNext={() => setOpen(undefined)}
@@ -86,7 +89,7 @@ export function Review({ answers, isReplay, rating, onReplay, onTrain, onLeave }
             <p className="text-[44px] leading-[1.1] font-semibold tracking-[-0.03em]">
               {answers.length - mistakes.length} <span className="font-normal text-dim">/ {answers.length}</span>
             </p>
-            <p className="text-[13px] text-muted">right</p>
+            <p className="text-[13px] text-muted">right{acceptable > 0 && `, ${acceptable} only acceptable`}</p>
           </div>
           {rating && <RatingChange {...rating} />}
         </div>

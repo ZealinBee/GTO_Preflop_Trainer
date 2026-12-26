@@ -1,4 +1,4 @@
-import type { Action, Chart } from '@/engine/charts'
+import { creditFor, gradeFor, type Action, type Chart } from '@/engine/charts'
 import { explain } from '@/engine/explain'
 import type { Spot } from '@/engine/spots'
 import { MiniCards } from './Cards'
@@ -18,7 +18,7 @@ interface Props {
 
 /** A sheet over the table on phones, a panel beside it on desktop. */
 export function Feedback({ spot, chart, chosen, nextLabel, onNext }: Props) {
-  const right = chosen === spot.correct
+  const grade = gradeFor(creditFor(chart, spot.hand, chosen))
   const { verdict, detail } = explain(chart, spot, chosen)
   return (
     <section
@@ -30,9 +30,9 @@ export function Feedback({ spot, chart, chosen, nextLabel, onNext }: Props) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-[22px] leading-tight font-[650] tracking-[-0.01em]">
-              {NAME[spot.correct]} {right ? 'is' : 'was'} right
+              {grade === 'mistake' ? `${NAME[spot.correct]} was right` : grade === 'best' ? `${NAME[chosen]} is right` : 'Acceptable'}
             </h1>
-            <p className="mt-0.5 text-[14px] text-muted">{DID[chosen]}</p>
+            <p className="mt-0.5 text-[14px] text-muted">{grade === 'acceptable' ? `${DID[chosen]}. ${NAME[spot.correct]} is more common.` : DID[chosen]}</p>
           </div>
           <MiniCards cards={spot.cards} />
         </div>

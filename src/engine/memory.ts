@@ -1,11 +1,11 @@
 import { categoryOf, type HandCategory, type HandClass } from './cards'
+import { gradeFor } from './charts'
 
 /** How many recent answers count towards how weak a skill is. */
 export const RECENT = 20
 /** Right answers in a row that clear a missed hand. */
 const CLEARED_AT = 2
-/** Simplified charts only give 0 or 1. */
-export const isMistake = (credit: number): boolean => credit < 0.3
+export const isMistake = (credit: number): boolean => gradeFor(credit) === 'mistake'
 
 /** What past answers say about where to train next. Plain data, so it can be stored and sent. */
 export interface Memory {

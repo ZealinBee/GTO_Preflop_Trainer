@@ -1,7 +1,7 @@
 import { isUnlocked } from '@/server/auth'
 import { withDb } from '@/server/db'
 import { saveProgress } from '@/server/progress'
-import { syncSchema } from '@/sync'
+import { syncSchema } from '@/sync-schema'
 
 /** Saves answers and returns the current ratings. An empty batch just returns the ratings. */
 export async function POST(request: Request) {

@@ -3,9 +3,12 @@ import { charts } from '../charts'
 import { NODES, type Node } from '../engine/charts'
 import { isMistake, questionId, splitId } from '../engine/memory'
 import { POSITIONS, type Position } from '../engine/positions'
-import type { Mode, Stats, Tally } from '../sync'
+import { DEFAULT_SETTINGS, type Mode, type Settings, type Stats, type Tally } from '../sync'
 import type { Db } from './db'
+import { gradedBy } from './progress'
 import { decisions } from './schema'
+import { readChartSet } from './settings'
+import { readSettings } from './settings-row'
 
 /** Accuracy covers recent answers only, so it shows how things are going now. */
 const RECENT_ANSWERS = 500
@@ -23,6 +26,9 @@ function tally<K>(rows: { credit: number }[], keyOf: (i: number) => K): Map<K, T
 }
 
 export async function readStats(db: Db, mode: Mode): Promise<Stats> {
+  // Full hands always use the simplified charts.
+  const settings: Settings = mode === 'spots' ? await readSettings(db) : DEFAULT_SETTINGS
+  const solver = settings.chartMode === 'solver' && settings.activeSetId ? await readChartSet(db, settings.activeSetId) : undefined
   const ends = db
     .selectDistinctOn([decisions.sessionId], { at: decisions.createdAt, elo: decisions.eloAfter })
     .from(decisions)
@@ -39,11 +45,13 @@ export async function readStats(db: Db, mode: Mode): Promise<Stats> {
       credit: decisions.credit,
     })
     .from(decisions)
-    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false)))
+    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false), gradedBy(settings)))
     .orderBy(desc(decisions.createdAt), desc(decisions.id))
     .limit(RECENT_ANSWERS)
 
-  const nodeOf = new Map<string, Node>([...charts.all].map(([id, c]) => [id, c.node]))
+  const nodeOf = new Map<string, Node>(
+    solver ? solver.spots.map((s) => [s.id, s.node]) : [...charts.all].map(([id, c]) => [id, c.node]),
+  )
   const nodes = tally(rows, (i) => nodeOf.get(rows[i]!.chartId))
   const positions = tally(rows, (i) => rows[i]!.hero as Position)
   const hands = tally(rows, (i) => questionId(rows[i]!.chartId, rows[i]!.handClass))

@@ -1,4 +1,5 @@
-import { charts } from '@/charts'
+import { CHART_SET } from '@/charts'
+import { useActiveCharts } from '@/client/chartSets'
 import { linkTo } from '@/client/navigate'
 import { setLastMode, useLastMode, useProgress } from '@/client/useProgress'
 import { CATEGORY_LABELS, chartTitle } from '@/engine/explain'
@@ -10,10 +11,11 @@ import { MODE_NAMES, primaryButton } from './ui'
 import { WaitingNote } from './WaitingNote'
 
 export function Home() {
-  const { ratings, memory, stuck } = useProgress()
+  const { ratings, memory, stuck, settings } = useProgress()
+  const active = useActiveCharts()
   const mode = useLastMode()
-  const known = new Map(charts.charts.map((c) => [c.id, c]))
-  const weak = memory ? weakestAreas(memory, 3).filter((w) => known.has(w.chartId)) : []
+  const weak = memory && active ? weakestAreas(memory, 3).filter((w) => active.set.all.has(w.chartId)) : []
+  const solver = mode === 'spots' && settings.chartMode === 'solver'
 
   return (
     <Screen
@@ -21,7 +23,13 @@ export function Home() {
       footer={
         <>
           <WaitingNote />
-          <p className="mb-3 text-center text-[13px] text-muted">Draft charts, not yet reviewed</p>
+          {solver ? (
+            <p className="mb-3 text-center text-[13px] text-muted">Graded by {active?.name ?? 'your solver set'}</p>
+          ) : (
+            settings.reviewedCharts !== CHART_SET && (
+              <p className="mb-3 text-center text-[13px] text-muted">Draft charts, not yet reviewed</p>
+            )
+          )}
           <div className="mb-3">
             <Segmented label="What to train" options={MODES} names={MODE_NAMES} value={mode} onChange={setLastMode} />
           </div>
@@ -55,9 +63,9 @@ export function Home() {
             <ul>
               {weak.map((w) => (
                 <li key={w.chartId + w.category} className="border-t border-line">
-                  <a {...linkTo(`/charts?chart=${w.chartId}`)} className="flex min-h-14 items-center justify-between gap-3 py-2">
+                  <a {...linkTo(`/charts?chart=${encodeURIComponent(w.chartId)}`)} className="flex min-h-14 items-center justify-between gap-3 py-2">
                     <span>
-                      <span className="block leading-[1.3] font-[550]">{chartTitle(known.get(w.chartId)!)}</span>
+                      <span className="block leading-[1.3] font-[550]">{chartTitle(active!.set.byId(w.chartId))}</span>
                       <span className="block text-[13px] text-muted">{CATEGORY_LABELS[w.category]}</span>
                     </span>
                     <span className="shrink-0 text-right">

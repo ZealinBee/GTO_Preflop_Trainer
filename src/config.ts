@@ -1,7 +1,12 @@
 export const APP_NAME = 'Preflop Trainer'
 
 /** Starting guesses for the drill. Tune them here. */
+/** What Settings offers for the length of a session. */
+export const SESSION_LENGTHS = [10, 20, 30, 40] as const
+export const START_ELO = { min: 400, max: 2400 } as const
+
 export const DRILL = {
+  /** Until Settings says otherwise. */
   sessionLength: 20,
   /** Share of questions by distance from a hand that plays differently. `far` is 3 or more. */
   distanceMix: { near: 0.7, middle: 0.25, far: 0.05 },
