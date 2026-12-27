@@ -37,10 +37,15 @@ export const HANDS = {
   /** Share of hands kept when that is all hero would do. */
   keepObvious: 0.1,
   maxFoldShare: DRILL.maxFoldShare,
+  /**
+   * How often to look for a hand where hero acts at least twice, and how many deals to spend looking.
+   * About 40% of hands end up that way. The limit matters in the big blind, where a second decision
+   * nearly always means a premium hand, so insisting on one would give the hand away.
+   */
+  actAgainShare: 0.5,
+  actAgainDeals: 150,
   /** How long each opponent's move stays up. */
   moveMs: 180,
-  /** How long the summary of a finished hand stays up. A tap moves on at once. */
-  resultMs: 1800,
 } as const
 
 /** The personal training score. Difficulty is set by how borderline the hand is, then by the situation. */

@@ -182,7 +182,7 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Unlock.** One passcode field and one button. A wrong code reads "That passcode is not right." After too many tries it says how long to wait.
 
-**Full hands.** Same table. Junk that would only fold or check for free is mostly skipped, so sessions stay dense. Opponents act one at a time, 180ms each, and a tap skips to your turn. After a wrong answer, the sheet's button reads "Continue the hand". A finished hand ends with its one-line summary where the reason normally goes.
+**Full hands.** Same table. Junk that would only fold or check for free is mostly skipped, so sessions stay dense. Opponents act one at a time, 180ms each, and a tap skips to your turn. After a wrong answer, the sheet's button reads "Continue the hand". A finished hand ends with its one-line summary where the reason normally goes, and stays up until "Next hand" is tapped. A correct fold keeps its reason there instead, and tapping the table still opens the explanation. About 40% of hands are chosen so that you act at least twice, which is far more often than at a real table.
 
 **Saving and offline.** Never interrupt a session. If answers are waiting to sync, Home and the review show one quiet line: "6 answers saved on this phone, waiting to sync."
 

@@ -239,6 +239,8 @@ export interface DealerConfig {
   obviousDistance: number
   keepObvious: number
   maxFoldShare: number
+  actAgainShare: number
+  actAgainDeals: number
 }
 
 /** How many deals were needed, to keep an eye on what is thrown away. */
@@ -249,7 +251,7 @@ export interface DealCounts {
   noChart: number
   /** Everyone folded before hero had anything to do. */
   noDecision: number
-  /** Skipped on purpose: an obvious fold or check, one fold too many, or too long for what is left of the session. */
+  /** Skipped on purpose: an obvious fold or check, one fold too many, only one decision when more were wanted, or too long for what is left of the session. */
   skipped: number
 }
 
@@ -284,12 +286,14 @@ export function createDealer(
 
   function nextHand(): Spot[] {
     const hero = POSITIONS[seat] as Position
-    for (;;) {
+    // At a real table hero rarely acts twice, so some hands are dealt until that happens.
+    const lookFor = rng.next() < config.actAgainShare && length - spots.length > 1 ? config.actAgainDeals : 0
+    for (let deals = 0; ; deals++) {
       counts.dealt++
       const played = playHand(set, profiles, hero, dealCards(rng), seatPlayers(rng, profiles), counts.used)
       if (!played) counts.noChart++
       else if (played.spots.length === 0) counts.noDecision++
-      else if (!wanted(played.spots)) counts.skipped++
+      else if ((deals < lookFor && played.spots.length === 1) || !wanted(played.spots)) counts.skipped++
       else {
         counts.used++
         seat = (seat + POSITIONS.length - 1) % POSITIONS.length

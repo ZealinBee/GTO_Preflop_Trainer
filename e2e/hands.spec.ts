@@ -57,10 +57,14 @@ test('plays a full session of hands', async ({ page }) => {
       await page.waitForTimeout(DRILL.nextGuardMs + 30)
       await sheet.getByRole('button').click()
     }
+    // Every hand ends with its result and a button, except where the sheet has already explained a fold.
     const { ending } = spot.part!
-    if (ending && spot.correct !== 'fold') {
-      await expect(page.locator('p[aria-live]')).toHaveText(ending.text)
-      await page.locator('[data-testid=table]').click()
+    if (ending && !(wrong && spot.correct === 'fold')) {
+      await expect(page.locator('p[aria-live]')).toContainText(spot.correct === 'fold' ? 'Right.' : ending.text)
+      const next = page.getByRole('button', { name: i === 19 ? 'Finish' : 'Next hand' })
+      await expect(next).toBeVisible()
+      await page.waitForTimeout(DRILL.nextGuardMs + 30)
+      await next.click()
     }
   }
   await expect(page.getByTestId('score')).toContainText(`${20 - mistakes} / 20`)
@@ -84,6 +88,41 @@ test('after a mistake the hand goes on with the right move', async ({ page }) =>
   await expect(page.locator('[data-action]')).toHaveCount(second!.legal.length)
   const hero = first!.lineup.hero
   await expect(page.locator(`[data-bet=${hero}]`)).toHaveText(`${second!.table.seats[hero].committed}bb`)
+})
+
+test('a finished hand waits, and nothing moves when its button appears', async ({ page }) => {
+  // A fold, then a raise that ends the hand.
+  const seed = seedWhere(([a, b]) => a!.correct === 'fold' && b!.correct === 'raise' && !!b!.part!.ending)
+  const [, second] = dealt(seed)
+  await page.goto(`/train?seed=${seed}&mode=hands`)
+  const line = page.locator('p[aria-live]')
+  const next = page.getByRole('button', { name: 'Next hand' })
+
+  await page.locator('[data-action=fold]').click()
+  const before = await line.boundingBox()
+  await expect(next).toBeVisible()
+  expect(await line.boundingBox()).toEqual(before)
+  await page.waitForTimeout(3_000)
+  await expect(page.locator('header')).toContainText('1 of 20')
+  await expect(line).toContainText('Right.')
+  // The explanation is still one tap away.
+  await page.getByTestId('table').click()
+  const sheet = page.getByTestId('feedback')
+  await expect(sheet.getByRole('heading')).toHaveText('Fold is right')
+  await page.waitForTimeout(DRILL.nextGuardMs + 30)
+  await sheet.getByRole('button', { name: 'Next hand' }).click()
+
+  await expect(page.locator('header')).toContainText('2 of 20')
+  await expect(page.locator('[data-action]')).toHaveCount(second!.legal.length)
+  await page.locator('[data-action=raise]').click()
+  await expect(line).toHaveText(second!.part!.ending!.text)
+  // Tapping the table neither moves on nor hides the result.
+  await page.getByTestId('table').click()
+  await page.waitForTimeout(3_000)
+  await expect(line).toHaveText(second!.part!.ending!.text)
+  await expect(page.locator('header')).toContainText('2 of 20')
+  await page.keyboard.press('Space')
+  await expect(page.locator('header')).toContainText('3 of 20')
 })
 
 test('Home remembers the mode, and Stats and Charts follow', async ({ page }) => {

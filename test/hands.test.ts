@@ -217,6 +217,24 @@ describe('createDealer', () => {
     expect(obvious.length).toBeGreaterThan(0)
   })
 
+  it('lets hero act again in about 40% of hands, from every seat', () => {
+    const long = new Map<Position, number>()
+    let hands = 0
+    for (const { spots } of sessions) {
+      for (const [i, { part, lineup }] of spots.entries()) {
+        if (part!.hand !== spots[i - 1]?.part!.hand) hands++
+        // The second decision of a hand, counted once.
+        else if (part!.hand !== spots[i - 2]?.part!.hand) long.set(lineup.hero, (long.get(lineup.hero) ?? 0) + 1)
+      }
+    }
+    const share = [...long.values()].reduce((a, b) => a + b) / hands
+    expect(share).toBeGreaterThan(0.33)
+    expect(share).toBeLessThan(0.47)
+    expect(long.size).toBe(POSITIONS.length)
+    // Forcing it in the big blind would mean dealing premium hands there most of the time.
+    expect(long.get('BB')!).toBeLessThan(long.get('UTG')! / 2)
+  })
+
   it('counts what it throws away', () => {
     const { counts } = sessions[0]!
     expect(counts.dealt).toBe(counts.used + counts.noChart + counts.noDecision + counts.skipped)

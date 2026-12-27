@@ -20,7 +20,7 @@ import { HeroCards } from './Cards'
 import { Feedback, NAME } from './Feedback'
 import { Review, type Answer } from './Review'
 import { SpotStrip, Table } from './Table'
-import { quietButton } from './ui'
+import { primaryButton, quietButton } from './ui'
 
 /** `?seed=` makes a session repeatable, for tests. It also leaves history out of the choice of questions. */
 const query = (name: string) => new URLSearchParams(window.location.search).get(name)
@@ -179,7 +179,7 @@ function record({ sessionId, isReplay, mode, handIds, charts }: Round, answer: A
  * deciding -> reveal -> sheet -> next question
  *
  * Full hands add `watching`, where the opponents act before a decision, and `result`, where a hand
- * that did not end in a fold plays out and says how it finished.
+ * plays out, says how it finished and waits for a tap.
  */
 type Phase = 'watching' | 'deciding' | 'right' | 'reveal' | 'sheet' | 'result' | 'over'
 interface State {
@@ -192,7 +192,7 @@ type Event =
   | { type: 'answer'; action: Action; grade: Grade; index: number }
   | { type: 'sheet' }
   | { type: 'next'; index: number; to: Phase }
-  | { type: 'frame' }
+  | { type: 'frame'; frame: number }
   | { type: 'play' }
   | { type: 'end' }
 
@@ -203,14 +203,14 @@ function reduce(state: State, event: Event): State {
       if (phase !== 'deciding' || event.index !== answers.length) return state
       return { ...state, phase: event.grade === 'mistake' ? 'reveal' : 'right', answers: [...answers, event.action] }
     case 'sheet':
-      return phase === 'right' || phase === 'reveal' ? { ...state, phase: 'sheet' } : state
+      return phase === 'right' || phase === 'reveal' || phase === 'result' ? { ...state, phase: 'sheet' } : state
     case 'next':
       // The index check drops a second "next" for the same question, such as a key press and its click.
       if ((phase !== 'right' && phase !== 'sheet' && phase !== 'result') || event.index !== answers.length - 1) return state
       if (phase === event.to) return state
       return { ...state, phase: event.to, frame: 0 }
     case 'frame':
-      return { ...state, frame: state.frame + 1 }
+      return { ...state, frame: event.frame }
     case 'play':
       return phase === 'watching' ? { ...state, phase: 'deciding' } : state
     case 'end':
@@ -224,7 +224,8 @@ const phaseFor = (spot: Spot | undefined): Phase => (spot?.part?.leadIn.length ?
 function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void }) {
   const { spots, length } = round.source
   const [{ phase, answers, frame }, send] = useReducer(reduce, { phase: phaseFor(spots[0]), answers: [], frame: 0 })
-  const sheetOpenedAt = useRef(0)
+  /** When the button that moves on appeared. */
+  const nextShownAt = useRef(0)
   const shownAt = useRef(0)
   /** Stops two taps in one frame from saving the same answer twice. */
   const answered = useRef(0)
@@ -235,12 +236,13 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   const spot = spots[index] as Spot
   const chosen = answers[index]
   const { set } = round.charts
-  /** A fold needs no ending. Anything else shows how the hand finished. */
-  const ending = spot?.correct === 'fold' ? undefined : spot?.part?.ending
+  /** The sheet already explains a fold and has its own button, so there is nothing left to show after it. */
+  const ending = phase === 'sheet' && spot?.correct === 'fold' ? undefined : spot?.part?.ending
   const afterThis: Phase = index + 1 === length ? 'over' : phaseFor(spots[index + 1])
   const to: Phase = ending && phase !== 'result' ? 'result' : afterThis
   const frames = phase === 'watching' ? spot.part?.leadIn : phase === 'result' ? ending?.frames : undefined
   const lastFrame = !frames || frame >= frames.length - 1
+  const finished = phase === 'result' && lastFrame
 
   const answer = (action: Action) => {
     if (phase !== 'deciding' || answered.current > index) return
@@ -256,13 +258,15 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
     send({ type: 'answer', action, grade: gradeFor(credit), index })
   }
   const next = () => {
-    if (phase === 'sheet' && performance.now() - sheetOpenedAt.current < DRILL.nextGuardMs) return
+    if ((phase === 'sheet' || finished) && performance.now() - nextShownAt.current < DRILL.nextGuardMs) return
     send({ type: 'next', index, to })
   }
 
+  const toEnd = () => send({ type: 'frame', frame: (frames?.length ?? 1) - 1 })
+
   useEffect(() => {
     if (phase === 'deciding') shownAt.current = performance.now()
-    if (phase === 'sheet') sheetOpenedAt.current = performance.now()
+    if (phase === 'sheet' || finished) nextShownAt.current = performance.now()
     if (phase === 'right') {
       const timer = setTimeout(() => send({ type: 'next', index, to }), DRILL.rightMs)
       return () => clearTimeout(timer)
@@ -271,13 +275,12 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
       const timer = setTimeout(() => send({ type: 'sheet' }), DRILL.revealMs)
       return () => clearTimeout(timer)
     }
-    if (phase === 'watching' || phase === 'result') {
-      const done = phase === 'watching' ? ({ type: 'play' } as const) : ({ type: 'next', index, to } as const)
-      const wait = lastFrame && phase === 'result' ? HANDS.resultMs : HANDS.moveMs
-      const timer = setTimeout(() => send(lastFrame ? done : { type: 'frame' }), wait)
+    // A finished hand waits here until the player moves on.
+    if (phase === 'watching' || (phase === 'result' && !finished)) {
+      const timer = setTimeout(() => send(lastFrame ? { type: 'play' } : { type: 'frame', frame: frame + 1 }), HANDS.moveMs)
       return () => clearTimeout(timer)
     }
-  }, [phase, index, to, frame, lastFrame])
+  }, [phase, index, to, frame, lastFrame, finished])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -286,6 +289,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
         if (phase === 'deciding' || phase === 'reveal') return
         e.preventDefault()
         if (phase === 'watching') send({ type: 'play' })
+        else if (phase === 'result' && !finished) toEnd()
         else next()
         return
       }
@@ -312,10 +316,12 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
   const { event, rest } = situation(spot)
   const table = frames?.[Math.min(frame, frames.length - 1)] ?? spot.table
   const { profiles: seated } = spot
+  const folded = spot.correct === 'fold'
+  const onward = index + 1 === length ? 'Finish' : spot.part ? 'Next hand' : 'Next'
   const tap = () => {
-    if (phase === 'right') send({ type: 'sheet' })
+    if (phase === 'right' || (finished && folded)) send({ type: 'sheet' })
     if (phase === 'watching') send({ type: 'play' })
-    if (phase === 'result') next()
+    if (phase === 'result' && !finished) toEnd()
   }
   const close = (e: MouseEvent) => {
     e.stopPropagation()
@@ -349,21 +355,33 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
           <Table table={table} hero={spot.lineup.hero} profileOf={(p) => seated?.[p] ?? 'regular'} />
           <HeroCards key={spot.part ? `hand ${spot.part.hand}` : index} cards={spot.cards} />
           <p aria-live="polite" className="grid min-h-13 shrink-0 place-items-center px-4 text-center text-[15px] leading-[1.35] text-pretty text-muted">
-            {phase === 'right' ? (
+            {phase === 'right' || (finished && folded) ? (
               graded === 'acceptable' ? (
                 <span><b className="font-semibold text-ink">Acceptable.</b> {NAME[spot.correct]} is more common here.</span>
               ) : (
                 <span><b className="font-semibold text-ink">Right.</b> {explain(chart, spot).verdict}</span>
               )
             ) : phase === 'result' ? (
-              <b className="font-semibold text-ink">{lastFrame && ending?.text}</b>
+              <b className="font-semibold text-ink">{finished && ending?.text}</b>
             ) : phase === 'watching' ? (
               <span>{seatLine(spot.lineup.hero)}</span>
             ) : (
               <span><b className="font-semibold text-ink">{event}</b> {rest}</span>
             )}
           </p>
-          <ActionBar legal={frames ? [] : spot.legal} lit={unanswered ? undefined : graded === 'mistake' ? spot.correct : chosen} tick={graded !== 'acceptable'} onChoose={answer} />
+          {finished ? (
+            // The same height as the action buttons, so the table stays where it is.
+            <div className="flex h-[calc(76px+env(safe-area-inset-bottom))] shrink-0 items-end px-4 pb-[calc(12px+env(safe-area-inset-bottom))]">
+              <button type="button" autoFocus className={primaryButton} onClick={(e) => {
+                e.stopPropagation()
+                next()
+              }}>
+                {onward}
+              </button>
+            </div>
+          ) : (
+            <ActionBar legal={frames ? [] : spot.legal} lit={unanswered ? undefined : graded === 'mistake' ? spot.correct : chosen} tick={graded !== 'acceptable'} onChoose={answer} />
+          )}
         </div>
         {sheet && chosen && (
           <>
@@ -372,7 +390,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
               spot={spot}
               chart={chart}
               chosen={chosen}
-              nextLabel={spot.part && (ending || !spot.part.ending) ? 'Continue the hand' : index + 1 === length ? 'Finish' : spot.part ? 'Next hand' : 'Next'}
+              nextLabel={spot.part && (ending || !spot.part.ending) ? 'Continue the hand' : onward}
               onNext={next}
             />
           </>
