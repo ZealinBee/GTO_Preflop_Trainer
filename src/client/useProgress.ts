@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { DEFAULT_SETTINGS, type Mode, type State, type SyncRequest, type SyncResponse } from '../sync'
+import { DEFAULT_SETTINGS, MODES, type Mode, type State, type SyncRequest, type SyncResponse } from '../sync'
 import { LockedError, Progress, type Snapshot } from './progress'
 
 async function send(batch: SyncRequest): Promise<SyncResponse> {
@@ -41,7 +41,7 @@ export function progress(): Progress {
 
 const NOTHING: Snapshot = {
   settings: DEFAULT_SETTINGS,
-  ratings: undefined, memory: undefined, waiting: 0, stuck: false, locked: false }
+  ratings: undefined, memory: undefined, flopMemory: undefined, waiting: 0, stuck: false, locked: false }
 
 export const useProgress = (): Snapshot =>
   useSyncExternalStore(
@@ -56,7 +56,8 @@ const modeListeners = new Set<() => void>()
 /** The mode Train starts, which is whichever was used last on this device. */
 export function lastMode(): Mode {
   try {
-    return window.localStorage.getItem(MODE_KEY) === 'hands' ? 'hands' : 'spots'
+    const stored = window.localStorage.getItem(MODE_KEY)
+    return MODES.find((m) => m === stored) ?? 'spots'
   } catch {
     return 'spots'
   }

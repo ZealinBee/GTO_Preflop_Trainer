@@ -69,3 +69,45 @@ export const ELO = {
   kNew: 32,
   k: 16,
 } as const
+
+/** Flop questions, graded by what a choice costs. Values are in bb unless noted. */
+export const FLOPS = {
+  /** A choice this close to the best one is right. */
+  rightWithin: 0.1,
+  /** This close, it is only close. Anything worse is a mistake. */
+  closeWithin: 0.3,
+  closeCredit: 0.5,
+  /** Share of questions of each kind. */
+  mix: { facing_bet: 0.6, facing_raise: 0.2, how_often: 0.2 },
+  /** Share of the questions about a hand where only folding is right. */
+  foldShare: 0.3,
+  /** How long a right answer stays up. Longer than for the charts, because there is more to read. */
+  rightMs: 1400,
+  /** Hands that get here less often than this, compared with the most common one, are not asked about. */
+  minWeight: 0.1,
+  /**
+   * A choice the solver makes at least this often, in percent, should be worth as much as the best one.
+   * Where it is not, the solver has not settled, and the hand is not asked about.
+   */
+  settledPlay: 15,
+  /** How often the button bets, in percent: "under half", "over half", then "most hands" above the second. Set where the solved flops leave gaps. */
+  oftenLimits: [50, 67],
+  /** An answer one step off still counts as close this many points from the limit. */
+  oftenLeeway: 3,
+  /** By how much the cheapest wrong choice costs: up to `gap` bb is this hard. */
+  difficulty: [
+    { gap: 0.3, elo: 1550 },
+    { gap: 0.75, elo: 1400 },
+    { gap: 1.5, elo: 1200 },
+    { gap: 3, elo: 1000 },
+    { gap: Infinity, elo: 700 },
+  ],
+  facingRaiseExtra: 100,
+  /** With two right answers out of three, a guess is right twice as often. */
+  twoRightDiscount: 250,
+  oftenDifficulty: 1200,
+  /** Share of questions by how much the cheapest wrong choice costs. */
+  gapMix: { small: 0.5, middle: 0.3, large: 0.2 },
+  smallGap: 0.75,
+  middleGap: 1.5,
+} as const

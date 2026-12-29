@@ -184,6 +184,17 @@ Next ignores taps for the first 300ms, so a fast second tap cannot skip the less
 
 **Full hands.** Same table. Junk that would only fold or check for free is mostly skipped, so sessions stay dense. Opponents act one at a time, 180ms each, and a tap skips to your turn. After a wrong answer, the sheet's button reads "Continue the hand". A finished hand ends with its one-line summary where the reason normally goes, and stays up until "Next hand" is tapped. A correct fold keeps its reason there instead, and tapping the table still opens the explanation. About 40% of hands are chosen so that you act at least twice, which is far more often than at a real table.
 
+**Flops.** Added on 29 December 2026, after the owner asked to go past preflop. Mockups: [design/flop-mockups.html](design/flop-mockups.html).
+
+- One matchup: the button raises, the big blind calls, 100bb deep. 25 solved flops, with the suits shuffled each time.
+- Three kinds of question: the big blind facing a bet (60%), the button facing a check-raise (20%), and how often the button should bet a flop (20%). "Bet or check with this hand?" is not asked, because the solver values both almost the same.
+- Only two seats are shown, so the board gets the space.
+- Answers are graded by what they cost. Within 0.1bb of the best choice is right, up to 0.3bb is "Close", and more is a mistake. Two choices can both be right.
+- At least a quarter of the questions about a hand have folding as the only right answer.
+- The sheet shows what each choice is worth in place of the range grid, then how each type of hand plays this flop, with yours outlined. Amber is raise or bet, teal is call, empty is fold or check.
+- Every number and sentence comes from the solver results. Nothing is written by hand for a flop.
+- A right answer stays up for 1.4 seconds, because there is more to read.
+
 **Saving and offline.** Never interrupt a session. If answers are waiting to sync, Home and the review show one quiet line: "6 answers saved on this phone, waiting to sync."
 
 **Desktop, from 900px.** The table stays phone-shaped on the left. Feedback opens as a panel on the right instead of a sheet, so the full table stays visible. The buttons show their keys: F, C, R, and Space for next.

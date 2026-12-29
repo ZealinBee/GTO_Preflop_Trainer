@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, inArray, lt, lte, notLike, sql } from 'drizzle-orm'
 import { rate, type Rating } from '../engine/elo'
-import { EMPTY_MEMORY, RECENT, remember, type Memory } from '../engine/memory'
+import { EMPTY_MEMORY, RECENT, remember, rememberFlop, type Memory } from '../engine/memory'
 import { solverKey } from '../engine/solver'
 import { MODES, type DecisionRecord, type Mode, type SessionRecord, type Settings, type State, type SyncResponse } from '../sync'
 import { decisionSchema, sessionSchema } from '../sync-schema'
@@ -53,7 +53,7 @@ export async function recompute(db: Db, mode: Mode, startElo: number, from: Date
 }
 
 /** Enough recent answers per question to rebuild the memory exactly, however long the history gets. */
-async function memoryOf(db: Db, settings: Settings): Promise<Memory> {
+async function memoryOf(db: Db, mode: 'spots' | 'flops', settings: Settings): Promise<Memory> {
   const ranked = db
     .select({
       id: decisions.id,
@@ -66,10 +66,10 @@ async function memoryOf(db: Db, settings: Settings): Promise<Memory> {
         order by ${decisions.createdAt} desc, ${decisions.id} desc)`.as('age'),
     })
     .from(decisions)
-    .where(and(eq(decisions.mode, 'spots'), eq(decisions.isReplay, false), gradedBy(settings)))
+    .where(and(eq(decisions.mode, mode), eq(decisions.isReplay, false), mode === 'spots' ? gradedBy(settings) : undefined))
     .as('ranked')
   const rows = await db.select().from(ranked).where(lte(ranked.age, RECENT)).orderBy(asc(ranked.createdAt), asc(ranked.id))
-  return rows.reduce(remember, EMPTY_MEMORY)
+  return rows.reduce(mode === 'spots' ? remember : rememberFlop, EMPTY_MEMORY)
 }
 
 export async function readState(db: Db): Promise<State> {
@@ -79,8 +79,10 @@ export async function readState(db: Db): Promise<State> {
     ratings: {
       spots: await ratingBefore(db, 'spots', settings.startElo),
       hands: await ratingBefore(db, 'hands', settings.startElo),
+      flops: await ratingBefore(db, 'flops', settings.startElo),
     },
-    memory: await memoryOf(db, settings),
+    memory: await memoryOf(db, 'spots', settings),
+    flopMemory: await memoryOf(db, 'flops', settings),
   }
 }
 

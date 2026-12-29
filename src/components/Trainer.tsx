@@ -1,37 +1,35 @@
 'use client'
 
-import { use, useEffect, useEffectEvent, useReducer, useRef, useState, type MouseEvent } from 'react'
+import { use, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { browser } from 'react-dom'
 import { charts, profiles } from '@/charts'
 import { SIMPLIFIED, useActiveCharts, type ActiveCharts } from '@/client/chartSets'
-import { lastMode, newId, progress } from '@/client/useProgress'
+import { fixedSeed, newSeed, sessionLength, startingMode } from '@/client/session'
+import { newId, progress } from '@/client/useProgress'
 import { DRILL, HANDS } from '@/config'
 import { creditFor, gradeFor, type Action, type ChartSet, type Grade } from '@/engine/charts'
 import { difficultyOf, NEW_RATING, rate, type Rating } from '@/engine/elo'
-import { explain, seatLine, situation } from '@/engine/explain'
+import { explain, seatLine, situation, spotTitle } from '@/engine/explain'
 import { createDealer } from '@/engine/hands'
 import { EMPTY_MEMORY } from '@/engine/memory'
 import { createPicker, replayOf, type SpotSource } from '@/engine/picker'
 import { createRng } from '@/engine/rng'
 import type { Spot } from '@/engine/spots'
-import { MODES, type Mode } from '@/sync'
+import type { Mode } from '@/sync'
 import { ActionBar } from './ActionBar'
 import { HeroCards } from './Cards'
+import { DrillHeader } from './DrillHeader'
 import { Feedback, NAME } from './Feedback'
-import { Review, type Answer } from './Review'
+import { FlopTrainer } from './FlopTrainer'
+import { Review } from './Review'
 import { SpotStrip, Table } from './Table'
 import { primaryButton, quietButton } from './ui'
 
-/** `?seed=` makes a session repeatable, for tests. It also leaves history out of the choice of questions. */
-const query = (name: string) => new URLSearchParams(window.location.search).get(name)
-const fixedSeed = () => query('seed')
+const PAST: Record<Action, string> = { fold: 'folded', check: 'checked', call: 'called', raise: 'raised' }
 
-/** `?mode=` wins over the mode used last. */
-const startingMode = (): Mode => MODES.find((m) => m === query('mode')) ?? lastMode()
-
-function newSeed(): number {
-  const seed = fixedSeed()
-  return seed ? Number(seed) : (crypto.getRandomValues(new Uint32Array(1))[0] as number)
+interface Answer {
+  spot: Spot
+  chosen: Action
 }
 
 interface Round {
@@ -54,7 +52,7 @@ interface Result {
 
 function newSource(seed: number, mode: Mode, set: ChartSet): SpotSource {
   const rng = createRng(seed)
-  const length = fixedSeed() ? DRILL.sessionLength : progress().snapshot().settings.sessionLength
+  const length = sessionLength()
   if (mode === 'hands') return createDealer(charts, profiles, rng, length, HANDS)
   const { memory = EMPTY_MEMORY, ratings } = progress().snapshot()
   const start = fixedSeed() ? { memory: EMPTY_MEMORY, rating: NEW_RATING } : { memory, rating: ratings?.spots ?? NEW_RATING }
@@ -78,6 +76,10 @@ function newRound(seed: number, mode: Mode, charts: ActiveCharts): Round {
 export function Trainer({ onLeave }: { onLeave: () => void }) {
   use(browser('Questions are random, so the server has nothing to render.'))
   const [mode] = useState(startingMode)
+  return mode === 'flops' ? <FlopTrainer onLeave={onLeave} /> : <ChartTrainer mode={mode} onLeave={onLeave} />
+}
+
+function ChartTrainer({ mode, onLeave }: { mode: Mode; onLeave: () => void }) {
   const active = useActiveCharts()
   // Full hands always use the simplified charts.
   const [held, hold] = useState(mode === 'hands' ? SIMPLIFIED : active)
@@ -127,14 +129,27 @@ function Sessions({ mode, active, onLeave }: { mode: Mode; active: ActiveCharts;
   const { answers, before } = result
   const { isReplay } = round
   const { set } = round.charts
+  const gradeOf = ({ spot, chosen }: Answer) => gradeFor(creditFor(set.byId(spot.chartId), spot.hand, chosen))
+  const mistakes = answers.filter((a) => gradeOf(a) === 'mistake')
   const after = before && answers.reduce((r, a) => rate(r, { ...grade(set, a), isReplay }), before)
   return (
     <Review
-      set={set}
-      answers={answers}
+      total={answers.length}
+      near={{ count: answers.filter((a) => gradeOf(a) === 'acceptable').length, word: 'acceptable' }}
+      mistakes={mistakes.map(({ spot, chosen }) => ({
+        cards: spot.cards,
+        title: spotTitle(spot),
+        note: `You ${PAST[chosen]}. ${NAME[spot.correct]} was right.`,
+        open: (back) => (
+          <>
+            <SpotStrip table={spot.table} hero={spot.lineup.hero} always />
+            <Feedback spot={spot} chart={set.byId(spot.chartId)} chosen={chosen} nextLabel="Back to the review" onNext={back} />
+          </>
+        ),
+      }))}
       isReplay={isReplay}
       rating={before && after && !isReplay ? { from: before.elo, to: after.elo } : undefined}
-      onReplay={(spots) => start({ ...round, key: newId(), source: replayOf(spots), isReplay: true })}
+      onReplay={() => start({ ...round, key: newId(), source: replayOf(mistakes.map((m) => m.spot)), isReplay: true })}
       onTrain={() => {
         setSeed(seed + 1)
         start(newRound(seed + 1, mode, active))
@@ -323,10 +338,6 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
     if (phase === 'watching') send({ type: 'play' })
     if (phase === 'result' && !finished) toEnd()
   }
-  const close = (e: MouseEvent) => {
-    e.stopPropagation()
-    send({ type: 'end' })
-  }
 
   return (
     // A tap anywhere stops the clock on a right answer and opens the explanation. It also skips ahead in a full hand.
@@ -334,21 +345,7 @@ function Drill({ round, onEnd }: { round: Round; onEnd: (result: Result) => void
       onClick={tap}
       className="mx-auto flex h-dvh max-w-[480px] flex-col overflow-hidden pt-[env(safe-area-inset-top)] wide:max-w-[940px]"
     >
-      <header className={`shrink-0 ${sheet ? 'tiny:narrow:hidden' : ''}`}>
-        <div className="flex h-11 items-center justify-between pr-1.5 pl-4">
-          <p className="text-[15px] text-dim">
-            <span className="font-semibold text-ink">{index + 1}</span> of {length}
-          </p>
-          <button type="button" aria-label="End session" onClick={close} className="grid size-11 place-items-center text-muted">
-            <svg viewBox="0 0 18 18" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-              <path d="M4 4l10 10M14 4L4 14" />
-            </svg>
-          </button>
-        </div>
-        <div className="mx-4 h-0.5 bg-raised">
-          <div className="h-full bg-muted" style={{ width: `${(answers.length / length) * 100}%` }} />
-        </div>
-      </header>
+      <DrillHeader at={index + 1} answered={answers.length} length={length} className={sheet ? 'tiny:narrow:hidden' : ''} onClose={() => send({ type: 'end' })} />
 
       <div className="flex min-h-0 flex-1 flex-col wide:grid wide:max-h-[860px] wide:grid-cols-[430px_1fr] wide:gap-8">
         <div className={`flex min-h-0 flex-1 flex-col ${sheet ? 'narrow:hidden' : ''}`}>

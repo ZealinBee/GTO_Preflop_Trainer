@@ -1,6 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm'
 import { charts } from '../charts'
 import { NODES, type Node } from '../engine/charts'
+import { FLOP_NODES, HAND_TYPES, splitFlopChartId, typeOf } from '../engine/flop'
 import { isMistake, questionId, splitId } from '../engine/memory'
 import { POSITIONS, type Position } from '../engine/positions'
 import { DEFAULT_SETTINGS, type Mode, type Settings, type Stats, type Tally } from '../sync'
@@ -52,15 +53,18 @@ export async function readStats(db: Db, mode: Mode): Promise<Stats> {
   const nodeOf = new Map<string, Node>(
     solver ? solver.spots.map((s) => [s.id, s.node]) : [...charts.all].map(([id, c]) => [id, c.node]),
   )
-  const nodes = tally(rows, (i) => nodeOf.get(rows[i]!.chartId))
+  const flops = mode === 'flops'
+  const nodes = tally(rows, (i) => (flops ? splitFlopChartId(rows[i]!.chartId).node : nodeOf.get(rows[i]!.chartId)))
+  const types = tally(rows, (i) => (flops ? typeOf(rows[i]!.handClass, splitFlopChartId(rows[i]!.chartId).flop) : undefined))
   const positions = tally(rows, (i) => rows[i]!.hero as Position)
   const hands = tally(rows, (i) => questionId(rows[i]!.chartId, rows[i]!.handClass))
 
   return {
     ratings: ratings.reverse().map((r) => ({ at: r.at.toISOString(), elo: r.elo })),
     answers: rows.length,
-    byNode: NODES.map((node) => ({ node, ...(nodes.get(node) ?? { right: 0, total: 0 }) })),
-    byPosition: POSITIONS.map((position) => ({ position, ...(positions.get(position) ?? { right: 0, total: 0 }) })),
+    byNode: (flops ? FLOP_NODES : NODES).map((node) => ({ node, ...(nodes.get(node) ?? { right: 0, total: 0 }) })),
+    byPosition: flops ? [] : POSITIONS.map((position) => ({ position, ...(positions.get(position) ?? { right: 0, total: 0 }) })),
+    byType: flops ? HAND_TYPES.map((type) => ({ type, ...(types.get(type) ?? { right: 0, total: 0 }) })) : [],
     mostMissed: [...hands]
       .filter(([, t]) => t.right < t.total)
       .sort(([, a], [, b]) => b.total - b.right - (a.total - a.right) || a.right / a.total - b.right / b.total)

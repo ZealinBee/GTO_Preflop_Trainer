@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
 import { useSolverDownload } from '@/client/chartSets'
+import { loadFlops } from '@/client/flops'
 import { progress, useProgress } from '@/client/useProgress'
 import { Charts } from './Charts'
 import { Home } from './Home'
@@ -21,6 +22,8 @@ export function App() {
   const { locked } = useProgress()
   useEffect(() => void progress().flush(), [])
   useSolverDownload()
+  // Fetched ahead of time, so flops work without a connection later. The flop screen tries again if this fails.
+  useEffect(() => void loadFlops().catch(() => {}), [])
 
   const training = path === '/train'
   useEffect(() => {

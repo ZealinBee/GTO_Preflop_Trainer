@@ -2,8 +2,12 @@ import { useEffect, useState, type PointerEvent, type ReactNode } from 'react'
 import { SIMPLIFIED, useActiveCharts } from '@/client/chartSets'
 import { linkTo } from '@/client/navigate'
 import { progress, useLastMode } from '@/client/useProgress'
+import { cardsOf } from '@/engine/cards'
 import { chartTitle, NODE_LABELS } from '@/engine/explain'
+import { ANY_HAND, splitFlopChartId } from '@/engine/flop'
+import { FLOP_NODE_LABELS, FLOP_NODE_TITLES, HAND_TYPE_LABELS } from '@/engine/flop-explain'
 import { MODES, type Mode, type Stats as StatsData, type Tally } from '@/sync'
+import { MiniCards } from './Cards'
 import { Screen } from './Screen'
 import { Segmented } from './Segmented'
 import { MODE_NAMES } from './ui'
@@ -80,21 +84,48 @@ function Report({ stats, mode }: { stats: StatsData; mode: Mode }) {
   const known = graded?.set.all ?? new Map()
   /** Full hands link to the simplified charts even while solver mode is on. */
   const linkFor = (id: string) => linkTo(`/charts?chart=${encodeURIComponent(id)}${mode === 'hands' ? '&from=simplified' : ''}`)
-  const missed = stats.mostMissed.filter((m) => known.has(m.chartId))
+  const flops = mode === 'flops'
+  const missed = flops ? [] : stats.mostMissed.filter((m) => known.has(m.chartId))
+  const from = stats.answers === 1 ? 'From your only answer so far.' : `From your last ${stats.answers} answers${!flops && graded?.name ? ` graded by ${graded.name}` : ''}, not counting replays.`
   return (
     <div className="grid gap-7 pb-6">
       <Section title={stats.ratings.length > 1 ? `Rating, last ${stats.ratings.length} sessions` : 'Rating'}>
         <RatingLine points={stats.ratings} />
       </Section>
       <Section title="Accuracy by scenario">
-        {stats.byNode.map(({ node, ...t }) => <Bar key={node} label={NODE_LABELS[node]} tally={t} />)}
+        {stats.byNode.map(({ node, ...t }) => <Bar key={node} label={{ ...NODE_LABELS, ...FLOP_NODE_LABELS }[node]} tally={t} />)}
       </Section>
-      <Section title="Accuracy by position">
+      <Section title={flops ? 'Accuracy by type of hand' : 'Accuracy by position'}>
         {stats.byPosition.map(({ position, ...t }) => <Bar key={position} label={position} tally={t} />)}
+        {stats.byType.map(({ type, ...t }) => <Bar key={type} label={HAND_TYPE_LABELS[type]} tally={t} />)}
         <p className="mt-2 text-[13px] text-muted">
-          {stats.answers === 1 ? 'From your only answer so far.' : `From your last ${stats.answers} answers${graded?.name ? ` graded by ${graded.name}` : ''}, not counting replays.`}
+          {from}
         </p>
       </Section>
+      {flops && stats.mostMissed.length > 0 && (
+        <Section title="Most-missed flops">
+          <ul className="mt-1">
+            {stats.mostMissed.map((m) => {
+              const { node, flop } = splitFlopChartId(m.chartId)
+              return (
+                <li key={m.chartId + m.handClass} className="flex min-h-16 items-center justify-between gap-3 border-t border-line py-2">
+                  <span>
+                    <span className="flex items-center gap-2.5">
+                      {m.handClass !== ANY_HAND && <MiniCards cards={cardsOf(m.handClass)} />}
+                      {m.handClass !== ANY_HAND && <span className="text-[13px] text-muted">on</span>}
+                      <MiniCards cards={cardsOf(flop)} />
+                    </span>
+                    <span className="mt-1 block text-[13px] text-muted">{FLOP_NODE_TITLES[node]}</span>
+                  </span>
+                  <span className="shrink-0 text-[15px] font-semibold">
+                    missed {m.total - m.right} of {m.total}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
       {missed.length > 0 && (
         <Section title="Most-missed hands">
           <ul className="mt-1">

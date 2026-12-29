@@ -1,5 +1,6 @@
 import { DRILL, ELO } from './config'
 import type { Node } from './engine/charts'
+import type { FlopNode, HandType } from './engine/flop'
 import type { Rating } from './engine/elo'
 import type { Memory } from './engine/memory'
 import type { Position } from './engine/positions'
@@ -8,7 +9,7 @@ import type { DecisionRecord, SessionRecord } from './sync-schema'
 export type { DecisionRecord, SessionRecord }
 
 /** What the phone sends to the server. The server works out the rating itself. */
-export const MODES = ['spots', 'hands'] as const
+export const MODES = ['spots', 'hands', 'flops'] as const
 export type Mode = (typeof MODES)[number]
 
 export const MAX_BATCH = 100
@@ -55,6 +56,8 @@ export interface State {
   ratings: Record<Mode, Rating>
   /** Built from single-spot answers graded by the charts in use now. */
   memory: Memory
+  /** The same for flops. */
+  flopMemory: Memory
   settings: Settings
 }
 
@@ -73,9 +76,12 @@ export interface Tally {
 export interface Stats {
   /** Where the rating stood at the end of each recent session, oldest first. */
   ratings: { at: string; elo: number }[]
-  /** The three below cover this many recent answers. */
+  /** The ones below cover this many recent answers. */
   answers: number
-  byNode: (Tally & { node: Node })[]
+  byNode: (Tally & { node: Node | FlopNode })[]
+  /** Empty for flops, which are always the button against the big blind. */
   byPosition: (Tally & { position: Position })[]
+  /** Only for flops. */
+  byType: (Tally & { type: HandType })[]
   mostMissed: (Tally & { chartId: string; handClass: string })[]
 }

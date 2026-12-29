@@ -1,5 +1,5 @@
 import { NEW_RATING, rate, type Rating } from '../engine/elo'
-import { remember, type Memory } from '../engine/memory'
+import { EMPTY_MEMORY, remember, rememberFlop, type Memory } from '../engine/memory'
 import { solverKey } from '../engine/solver'
 import {
   DEFAULT_SETTINGS, MAX_BATCH, type DecisionRecord, type Mode, type SessionRecord, type Settings, type State, type SyncRequest, type SyncResponse,
@@ -26,6 +26,7 @@ export interface Snapshot {
   ratings: Record<Mode, Rating> | undefined
   /** What past single-spot answers say about where to train next. Also undefined until then. */
   memory: Memory | undefined
+  flopMemory: Memory | undefined
   /** Answers that are only on this device. */
   waiting: number
   /** True when the last try to save failed, so `waiting` is worth mentioning. */
@@ -80,8 +81,8 @@ export class Progress {
   }
 
   /** Takes over what the server says after a change made outside a save. */
-  adopt({ ratings, memory, settings }: State): void {
-    this.put(KNOWN, JSON.stringify({ ratings, memory, settings }))
+  adopt({ ratings, memory, flopMemory, settings }: State): void {
+    this.put(KNOWN, JSON.stringify({ ratings, memory, flopMemory, settings }))
     this.changed()
   }
 
@@ -139,7 +140,7 @@ export class Progress {
       if (saved.has(value.id) || rejected.has(value.id)) this.remove(key)
     }
     if (reply.settings.updatedAt < this.current.settings.updatedAt) return false
-    this.put(KNOWN, JSON.stringify({ ratings: reply.ratings, memory: reply.memory, settings: reply.settings }))
+    this.put(KNOWN, JSON.stringify({ ratings: reply.ratings, memory: reply.memory, flopMemory: reply.flopMemory, settings: reply.settings }))
     return true
   }
 
@@ -174,20 +175,23 @@ export class Progress {
     const waiting = this.decisions().map((e) => e.value)
     let ratings: Snapshot['ratings']
     let memory: Snapshot['memory']
+    let flopMemory: Snapshot['flopMemory']
     let settings = DEFAULT_SETTINGS
     try {
-      const known = JSON.parse(this.get(KNOWN) ?? 'null') as (Omit<State, 'settings'> & Partial<State>) | null
+      const known = JSON.parse(this.get(KNOWN) ?? 'null') as (Omit<State, 'settings' | 'flopMemory'> & Partial<State>) | null
       if (known) {
         const rated = (mode: Mode) => waiting.filter((d) => d.mode === mode).reduce(rate, known.ratings[mode] ?? NEW_RATING)
-        ratings = { spots: rated('spots'), hands: rated('hands') }
+        ratings = { spots: rated('spots'), hands: rated('hands'), flops: rated('flops') }
         settings = known.settings ?? DEFAULT_SETTINGS
         const { chartMode, activeSetId } = settings
         const inUse = (d: DecisionRecord) =>
           chartMode === 'solver' && activeSetId ? d.chartSet === solverKey(activeSetId) : !d.chartSet.startsWith('solver:')
         memory = waiting.filter((d) => d.mode === 'spots' && inUse(d)).reduce(remember, known.memory)
+        // Missing in a copy kept from before flops existed.
+        flopMemory = waiting.filter((d) => d.mode === 'flops').reduce(rememberFlop, known.flopMemory ?? EMPTY_MEMORY)
       }
     } catch { /* treat a damaged copy as unknown */ }
-    return { settings, ratings, memory, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
+    return { settings, ratings, memory, flopMemory, waiting: waiting.length, stuck: this.failures > 0, locked: this.locked }
   }
 
   private changed(): void {

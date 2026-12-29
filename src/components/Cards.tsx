@@ -40,7 +40,24 @@ export function HeroCards({ cards }: { cards: [Card, Card] }) {
   )
 }
 
-export function MiniCards({ cards }: { cards: [Card, Card] }) {
+/** The flop. `large` is for questions where it is the only thing on the table. */
+export function Board({ cards, large = false }: { cards: readonly Card[]; large?: boolean }) {
+  const size = large
+    ? { card: 'h-[130px] w-[98px] tiny:h-28 tiny:w-[84px]', rank: 'text-[65px] tiny:text-[56px]', pip: 'size-[41px] tiny:size-[35px]' }
+    : { card: 'h-[82px] w-[62px] short:h-[70px] short:w-[54px]', rank: 'text-[41px] short:text-[35px]', pip: 'size-[26px] short:size-[22px]' }
+  return (
+    <div className={`flex justify-center ${large ? 'gap-2' : 'gap-1.5'}`} data-testid="board">
+      {cards.map((card, i) => (
+        <div key={i} role="img" aria-label={spoken(card)} className={`relative animate-deal rounded-[9px] bg-light ${size.card} ${INK[card.suit]}`}>
+          <span className={`absolute top-1 left-[9%] leading-none font-bold tracking-[-0.03em] font-stretch-[90%] ${size.rank}`}>{card.rank}</span>
+          <Pip suit={card.suit} className={`absolute right-[9%] bottom-[7%] ${size.pip}`} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function MiniCards({ cards }: { cards: readonly Card[] }) {
   return (
     <span className="inline-flex shrink-0 gap-[3px]" role="img" aria-label={cards.map(spoken).join(', ')}>
       {cards.map((card, i) => (

@@ -12,6 +12,17 @@ export interface Card {
   suit: Suit
 }
 
+/** "Ks7h2d" or "5c5d" as cards. */
+export function cardsOf(text: string): Card[] {
+  const cards: Card[] = []
+  for (let i = 0; i < text.length; i += 2) {
+    const [rank, suit] = [text[i] as Rank, text[i + 1] as Suit]
+    if (!RANKS.includes(rank) || !SUITS.includes(suit)) throw new Error(`"${text}" is not a list of cards`)
+    cards.push({ rank, suit })
+  }
+  return cards
+}
+
 /** One of the 169 starting hands: "AA", "AKs" or "AKo". The higher rank is always first. */
 export type HandClass = string
 

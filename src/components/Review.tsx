@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react'
-import { creditFor, gradeFor, type Action, type ChartSet } from '@/engine/charts'
-import { spotTitle } from '@/engine/explain'
-import type { Spot } from '@/engine/spots'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MiniCards } from './Cards'
-import { Feedback, NAME } from './Feedback'
-import { SpotStrip } from './Table'
+import type { Card } from '@/engine/cards'
 import { primaryButton, quietButton } from './ui'
 import { WaitingNote } from './WaitingNote'
 
-const PAST: Record<Action, string> = { fold: 'folded', check: 'checked', call: 'called', raise: 'raised' }
-
-export interface Answer {
-  spot: Spot
-  chosen: Action
+/** One line in the list, and what to show when it is tapped. */
+export interface MistakeRow {
+  cards: readonly Card[]
+  title: string
+  /** "You folded. Call was right." */
+  note: string
+  open: (back: () => void) => ReactNode
 }
 
 /** Counts from the old number to the new one, once. */
@@ -48,34 +46,25 @@ function RatingChange({ from, to }: { from: number; to: number }) {
 }
 
 interface Props {
-  /** The charts the answers were graded with. */
-  set: ChartSet
-  answers: readonly Answer[]
+  /** Questions answered. */
+  total: number
+  mistakes: readonly MistakeRow[]
+  /** Answers that were only close, or only acceptable. */
+  near?: { count: number; word: string }
   isReplay: boolean
   /** Missing after a replay, which is not rated, and when the rating is not known yet. */
   rating?: { from: number; to: number }
-  onReplay: (spots: Spot[]) => void
+  onReplay: () => void
   onTrain: () => void
   onLeave: () => void
 }
 
-export function Review({ set, answers, isReplay, rating, onReplay, onTrain, onLeave }: Props) {
-  const [open, setOpen] = useState<Answer>()
-  const gradeOf = ({ spot, chosen }: Answer) => gradeFor(creditFor(set.byId(spot.chartId), spot.hand, chosen))
-  const mistakes = answers.filter((a) => gradeOf(a) === 'mistake')
-  const acceptable = answers.filter((a) => gradeOf(a) === 'acceptable').length
-
+export function Review({ total, mistakes, near, isReplay, rating, onReplay, onTrain, onLeave }: Props) {
+  const [open, setOpen] = useState<MistakeRow>()
   if (open) {
     return (
       <main className="mx-auto flex h-dvh max-w-[480px] flex-col justify-end overflow-hidden pt-[env(safe-area-inset-top)]">
-        <SpotStrip table={open.spot.table} hero={open.spot.lineup.hero} always />
-        <Feedback
-          spot={open.spot}
-          chart={set.byId(open.spot.chartId)}
-          chosen={open.chosen}
-          nextLabel="Back to the review"
-          onNext={() => setOpen(undefined)}
-        />
+        {open.open(() => setOpen(undefined))}
       </main>
     )
   }
@@ -87,9 +76,9 @@ export function Review({ set, answers, isReplay, rating, onReplay, onTrain, onLe
         <div className="mt-2 grid grid-cols-2">
           <div data-testid="score">
             <p className="text-[44px] leading-[1.1] font-semibold tracking-[-0.03em]">
-              {answers.length - mistakes.length} <span className="font-normal text-dim">/ {answers.length}</span>
+              {total - mistakes.length} <span className="font-normal text-dim">/ {total}</span>
             </p>
-            <p className="text-[13px] text-muted">right{acceptable > 0 && `, ${acceptable} only acceptable`}</p>
+            <p className="text-[13px] text-muted">right{near && near.count > 0 && `, ${near.count} only ${near.word}`}</p>
           </div>
           {rating && <RatingChange {...rating} />}
         </div>
@@ -99,14 +88,14 @@ export function Review({ set, answers, isReplay, rating, onReplay, onTrain, onLe
           {mistakes.length ? 'Mistakes' : isReplay ? 'No mistakes this time.' : 'No mistakes this session.'}
         </h2>
         <ul>
-          {mistakes.map((mistake) => (
-            <li key={answers.indexOf(mistake)} className="border-t border-line">
+          {mistakes.map((mistake, i) => (
+            <li key={i} className="border-t border-line">
               <button type="button" onClick={() => setOpen(mistake)} className="flex min-h-14 w-full items-center gap-3 py-2 text-left">
-                <MiniCards cards={mistake.spot.cards} />
+                <MiniCards cards={mistake.cards} />
                 <span>
-                  <span className="block leading-[1.3] font-[550]">{spotTitle(mistake.spot)}</span>
+                  <span className="block leading-[1.3] font-[550]">{mistake.title}</span>
                   <span className="block text-[13px] text-muted">
-                    You {PAST[mistake.chosen]}. {NAME[mistake.spot.correct]} was right.
+                    {mistake.note}
                   </span>
                 </span>
               </button>
@@ -117,7 +106,7 @@ export function Review({ set, answers, isReplay, rating, onReplay, onTrain, onLe
       <div className="grid shrink-0 gap-1 px-4 pt-3 pb-[calc(8px+env(safe-area-inset-bottom))]">
         <WaitingNote />
         {mistakes.length > 0 ? (
-          <button type="button" className={primaryButton} onClick={() => onReplay(mistakes.map((m) => m.spot))}>
+          <button type="button" className={primaryButton} onClick={onReplay}>
             Replay {mistakes.length} {mistakes.length === 1 ? 'mistake' : 'mistakes'}
           </button>
         ) : (

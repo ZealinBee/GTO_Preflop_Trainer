@@ -30,7 +30,7 @@ class FakeServer {
     if (!this.online) throw new Error('offline')
     for (const d of decisions) this.stored.set(d.id, d)
     if (this.loseReply) throw new Error('the reply was lost')
-    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING }, memory: this.memory(), settings: this.settings }
+    return { saved: [...sessions, ...decisions].map((x) => x.id), rejected: [], ratings: { spots: this.rating(), hands: NEW_RATING, flops: NEW_RATING }, memory: this.memory(), flopMemory: EMPTY_MEMORY, settings: this.settings }
   }
   memory = () => [...this.stored.values()].reduce(remember, EMPTY_MEMORY)
   rating = (): Rating => [...this.stored.values()].reduce(rate, NEW_RATING)
@@ -120,7 +120,7 @@ describe('Progress', () => {
 
   it('sets rejected answers aside without losing them', async () => {
     const p = new Progress(storage, async ({ decisions }) => ({
-      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY, settings: DEFAULT_SETTINGS,
+      saved: [], rejected: decisions.map((d) => d.id), ratings: { spots: NEW_RATING, hands: NEW_RATING, flops: NEW_RATING }, memory: EMPTY_MEMORY, flopMemory: EMPTY_MEMORY, settings: DEFAULT_SETTINGS,
     }))
     p.saveDecision(decision(1))
     await p.flush()
@@ -139,7 +139,7 @@ describe('Progress', () => {
     const flushing = p.flush()
     await vi.advanceTimersByTimeAsync(0)
     server.settings = { ...DEFAULT_SETTINGS, sessionLength: 40, updatedAt: at(5) }
-    p.adopt({ ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY, settings: server.settings })
+    p.adopt({ ratings: { spots: NEW_RATING, hands: NEW_RATING, flops: NEW_RATING }, memory: EMPTY_MEMORY, flopMemory: EMPTY_MEMORY, settings: server.settings })
     release()
     await vi.advanceTimersByTimeAsync(0)
     expect(p.snapshot().settings.sessionLength).toBe(40)
@@ -155,8 +155,19 @@ describe('Progress', () => {
     const id = '00000000-0000-4000-8000-000000000abc'
     p.saveDecision(decision(3, { chartSet: `solver:${id}` }))
     expect(p.snapshot().memory).toEqual(EMPTY_MEMORY)
-    p.adopt({ ...p.snapshot(), ratings: p.snapshot().ratings!, memory: EMPTY_MEMORY, settings: { ...DEFAULT_SETTINGS, chartMode: 'solver', activeSetId: id, updatedAt: at(1) } })
+    p.adopt({ ...p.snapshot(), ratings: p.snapshot().ratings!, memory: EMPTY_MEMORY, flopMemory: EMPTY_MEMORY, settings: { ...DEFAULT_SETTINGS, chartMode: 'solver', activeSetId: id, updatedAt: at(1) } })
     expect(Object.keys(p.snapshot().memory!.misses)).toHaveLength(1)
+  })
+
+  it('keeps flops apart from the charts, also on a device that has not heard of them yet', async () => {
+    storage.setItem('preflop.known', JSON.stringify({ ratings: { spots: NEW_RATING, hands: NEW_RATING }, memory: EMPTY_MEMORY, settings: DEFAULT_SETTINGS }))
+    const p = new Progress(storage, server.send)
+    expect(p.snapshot()).toMatchObject({ ratings: { flops: NEW_RATING }, flopMemory: EMPTY_MEMORY })
+    p.saveDecision(decision(3, { mode: 'flops', chartId: 'facing_bet:Ks7h2d', handClass: '5c5d', heroPosition: 'BB' }))
+    const { ratings, memory, flopMemory } = p.snapshot()
+    expect(memory).toEqual(EMPTY_MEMORY)
+    expect(ratings).toMatchObject({ spots: { count: 0 }, flops: { count: 1 } })
+    expect(flopMemory).toEqual({ skills: { 'facing_bet|pair': [0] }, misses: { 'facing_bet:Ks7h2d|5c5d': 0 } })
   })
 
   it('stops trying when the passcode is needed, and keeps the answers', async () => {

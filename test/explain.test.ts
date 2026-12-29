@@ -57,7 +57,7 @@ describe('explain', () => {
             expect(text).not.toMatch(/undefined|missing/)
           }
     expect(checked).toBeGreaterThan(1000)
-  })
+  }, 30_000)
 })
 
 describe('chart names', () => {

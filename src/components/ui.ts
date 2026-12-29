@@ -4,4 +4,4 @@ export const primaryButton =
 
 export const quietButton = 'grid h-12 w-full shrink-0 place-items-center rounded-xl font-[550]'
 
-export const MODE_NAMES = { spots: 'Spots', hands: 'Full hands' } as const
+export const MODE_NAMES = { spots: 'Spots', hands: 'Full hands', flops: 'Flops' } as const

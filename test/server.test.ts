@@ -34,7 +34,7 @@ const rows = () => db.select().from(schema.decisions).orderBy(asc(schema.decisio
 
 describe('saveProgress', () => {
   it('returns a new rating for an empty database', async () =>
-    expect((await save([], [])).ratings).toEqual({ spots: NEW_RATING, hands: NEW_RATING }))
+    expect((await save([], [])).ratings).toEqual({ spots: NEW_RATING, hands: NEW_RATING, flops: NEW_RATING }))
 
   it('stores answers with the rating before and after each one', async () => {
     const reply = await save(range(1, 5))
@@ -136,6 +136,43 @@ describe('readStats', () => {
     await save(range(1, 10).map((d, i) => ({ ...d, sessionId: uuid(i < 4 ? 901 : 902) })), [session(1), session(2)])
     const all = await rows()
     expect((await readStats(db, 'spots')).ratings).toEqual([all[3]!, all[9]!].map((r) => ({ at: r.createdAt.toISOString(), elo: r.eloAfter })))
+  })
+})
+
+describe('flops', () => {
+  const bet = { mode: 'flops', chartId: 'facing_bet:Ks7h2d', handClass: '5c5d', heroPosition: 'BB', villainPosition: 'BTN' } as const
+  const often = { mode: 'flops', chartId: 'how_often:Th9h8s', handClass: 'any', chosenAction: 'most', correctAction: 'under_half' } as const
+
+  it('have a rating, a memory and stats of their own', async () => {
+    const reply = await save([
+      decision(1), decision(2, { ...bet, credit: 0, chosenAction: 'fold', correctAction: 'call' }), decision(3, { ...bet, credit: 1 }),
+      decision(4, { ...bet, handClass: 'KcQd', credit: 0.5 }), decision(5, { ...often, credit: 0 }),
+    ], [session(), session(2, { mode: 'flops' })])
+    expect(reply.rejected).toEqual([])
+    expect([reply.ratings.spots.count, reply.ratings.hands.count, reply.ratings.flops.count]).toEqual([1, 0, 4])
+    expect(Object.keys(reply.memory.skills)).toEqual(['rfi_BTN|other'])
+    expect(reply.flopMemory).toEqual({
+      skills: { 'facing_bet|pair': [0, 1], 'facing_bet|top': [0.5], 'how_often|any': [0] },
+      misses: { 'facing_bet:Ks7h2d|5c5d': 1, 'how_often:Th9h8s|any': 0 },
+    })
+
+    const stats = await readStats(db, 'flops')
+    expect(stats.answers).toBe(4)
+    expect(stats.byNode).toEqual([
+      { node: 'facing_bet', right: 2, total: 3 }, { node: 'facing_raise', right: 0, total: 0 }, { node: 'how_often', right: 0, total: 1 },
+    ])
+    expect(stats.byPosition).toEqual([])
+    expect(stats.byType.filter((t) => t.total > 0)).toEqual([{ type: 'top', right: 1, total: 1 }, { type: 'pair', right: 1, total: 2 }])
+    expect(stats.mostMissed.map((m) => m.chartId)).toEqual(['how_often:Th9h8s', 'facing_bet:Ks7h2d'])
+    expect((await readStats(db, 'spots')).byType).toEqual([])
+  })
+
+  it('refuse a question that could not have been asked', async () => {
+    const bad = [
+      decision(1, { ...bet, chartId: 'facing_bet:junk' }), decision(2, { ...bet, handClass: 'A9o' }), decision(3, { ...often, handClass: '5c5d' }),
+      decision(4, { handClass: '5c5d' }), decision(5, { ...bet, chartId: 'rfi_BTN' }),
+    ]
+    expect((await save([...bad, decision(6, bet)])).rejected).toEqual(bad.map((d) => d.id))
   })
 })
 

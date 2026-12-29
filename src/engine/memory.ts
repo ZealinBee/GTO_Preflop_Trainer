@@ -1,5 +1,6 @@
 import { categoryOf, type HandCategory, type HandClass } from './cards'
 import { gradeFor } from './charts'
+import { splitFlopChartId, typeOf } from './flop'
 
 /** How many recent answers count towards how weak a skill is. */
 export const RECENT = 20
@@ -31,10 +32,20 @@ export const splitId = (id: string): [chartId: string, rest: string] => {
   return [id.slice(0, at), id.slice(at + 1)]
 }
 
+/** On flops, a skill is the kind of decision plus the type of hand, whatever the flop was. */
+export function flopSkillId(chartId: string, hand: string): string {
+  const { node, flop } = splitFlopChartId(chartId)
+  return `${node}|${typeOf(hand, flop)}`
+}
+
 /** Adds one answer. Replays are ignored, because the right answer was on screen moments before. */
-export function remember(memory: Memory, { chartId, handClass, credit, isReplay }: PastAnswer): Memory {
+export const remember = (memory: Memory, answer: PastAnswer): Memory =>
+  add(memory, answer, (chartId, hand) => skillId(chartId, categoryOf(hand)))
+export const rememberFlop = (memory: Memory, answer: PastAnswer): Memory => add(memory, answer, flopSkillId)
+
+function add(memory: Memory, { chartId, handClass, credit, isReplay }: PastAnswer, skillOf: (chartId: string, hand: string) => string): Memory {
   if (isReplay) return memory
-  const skill = skillId(chartId, categoryOf(handClass))
+  const skill = skillOf(chartId, handClass)
   const skills = { ...memory.skills, [skill]: [...(memory.skills[skill] ?? []), credit].slice(-RECENT) }
 
   const id = questionId(chartId, handClass)
@@ -58,7 +69,8 @@ export function weakness(credits: readonly number[] = []): number {
 
 export interface WeakArea {
   chartId: string
-  category: HandCategory
+  /** A hand category for charts, or a type of hand on flops. */
+  category: string
   right: number
   total: number
 }
@@ -71,6 +83,6 @@ export function weakestAreas(memory: Memory, count: number, minAnswers = 3): Wea
     .slice(0, count)
     .map(([id, credits]) => {
       const [chartId, category] = splitId(id)
-      return { chartId, category: category as HandCategory, right: credits.filter((c) => !isMistake(c)).length, total: credits.length }
+      return { chartId, category, right: credits.filter((c) => !isMistake(c)).length, total: credits.length }
     })
 }
