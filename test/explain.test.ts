@@ -85,7 +85,7 @@ describe('situation', () => {
   it.each<[string, Lineup, string]>([
     ['rfi_UTG', { hero: 'UTG' }, 'You act first. You are UTG.'],
     ['rfi_BTN', { hero: 'BTN' }, 'Everyone folded to you. You are on the button.'],
-    ['iso_BB', { hero: 'BB', villain: 'SB' }, 'SB limped. You are in the big blind.'],
+    ['iso_BB_vs_SB', { hero: 'BB', villain: 'SB' }, 'SB limped. You are in the big blind.'],
     ['BB_vs_UTG_open', BB_UTG, 'UTG raised to 2.5bb. You are in the big blind.'],
     ['squeeze_SB', { hero: 'SB', villain: 'UTG', third: 'BTN' }, 'UTG raised to 2.5bb, BTN called. You are in the small blind.'],
     ['cold_vs_open_3bet', { hero: 'CO', villain: 'HJ', third: 'UTG' }, 'UTG raised to 2.5bb, HJ 3-bet to 8bb. You are in the cutoff.'],

@@ -107,7 +107,7 @@ describe('adjusted answers', () => {
   })
 
   it('cover every baseline chart of the node they name', () => {
-    expect(charts.all.size).toBe(35 + 2 * (5 + 1 + 1))
+    expect(charts.all.size).toBe(36 + 2 * (5 + 1 + 1))
     for (const [id, chart] of charts.all) if (id.includes('@')) expect(chart.reason, id).toBeTruthy()
   })
 })

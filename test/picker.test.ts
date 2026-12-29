@@ -48,12 +48,13 @@ describe('the mix over 1,000 decisions', () => {
     expect(share(all, (p) => p.spot.distance > 2)).toBeLessThan(0.1)
   })
 
+  // A little over 40%, because missed hands and chance picks land on weak skills too.
   it('takes about 40% from the weakest skills', () => {
     const weak = share(all.slice(100), ({ spot, memory }) => {
       const id = skillId(spot.chartId, spot.category)
       const ranked = Object.values(memory.skills).map((c) => weakness(c)).sort((a, b) => b - a)
-      // Skills never tried sit at 0.5, among the weakest once the real weak ones run out.
-      return weakness(memory.skills[id]) >= Math.max(0.5, ranked[DRILL.weakestSkills - 1] ?? 0)
+      // Skills never tried also score 0.5, but they are new, not weak.
+      return id in memory.skills && weakness(memory.skills[id]) >= Math.max(0.5, ranked[DRILL.weakestSkills - 1] ?? 0)
     })
     expect(weak).toBeGreaterThan(0.33)
     expect(weak).toBeLessThan(0.65)

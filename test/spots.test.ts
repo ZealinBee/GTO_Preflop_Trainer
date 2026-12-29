@@ -26,7 +26,7 @@ const cases: [string, Node, Lineup, { pot: number; call: number; raise?: number 
   ['SB squeeze', 'facing_open_and_call', { hero: 'SB', villain: 'UTG', third: 'BTN' }, { pot: 6.5, call: 2, raise: 13.5 }],
   ['BTN squeeze', 'facing_open_and_call', { hero: 'BTN', villain: 'UTG', third: 'CO' }, { pot: 6.5, call: 2.5, raise: 12 }],
   ['BB against a UTG limp', 'facing_limp', { hero: 'BB', villain: 'UTG' }, { pot: 2.5, call: 0, raise: 5.5 }],
-  ['BB against an SB limp', 'facing_limp', { hero: 'BB', villain: 'SB' }, { pot: 2, call: 0, raise: 5.5 }],
+  ['BB against an SB limp', 'facing_limp', { hero: 'BB', villain: 'SB' }, { pot: 2, call: 0, raise: 4 }],
   ['HJ against a UTG limp', 'facing_limp', { hero: 'HJ', villain: 'UTG' }, { pot: 2.5, call: 1, raise: 4.5 }],
 ]
 

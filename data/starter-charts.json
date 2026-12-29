@@ -727,7 +727,6 @@
     "HJ",
     "CO",
     "BTN",
-    "SB",
     "BB"
    ],
    "raiseTo": 5.5,
@@ -737,6 +736,24 @@
    "default": "check",
    "checkPct": {
     "raise": 8.4
+   }
+  },
+  {
+   "id": "iso_BB_vs_SB",
+   "node": "facing_limp",
+   "hero": [
+    "BB"
+   ],
+   "villain": [
+    "SB"
+   ],
+   "raiseTo": 4,
+   "actions": {
+    "raise": "44+, A2s+, K9s+, Q9s+, J9s+, T9s, A8o+, KTo+, QJo"
+   },
+   "default": "check",
+   "checkPct": {
+    "raise": 20.7
    }
   }
  ],
@@ -911,6 +928,31 @@
    "spot": "facing_5bet_jam",
    "hand": "AKs",
    "expect": "call"
+  },
+  {
+   "spot": "iso_BB_vs_SB",
+   "hand": "88",
+   "expect": "raise"
+  },
+  {
+   "spot": "iso_BB_vs_SB",
+   "hand": "A9s",
+   "expect": "raise"
+  },
+  {
+   "spot": "iso_BB_vs_SB",
+   "hand": "A7o",
+   "expect": "check"
+  },
+  {
+   "spot": "iso_BB_vs_SB",
+   "hand": "72o",
+   "expect": "check"
+  },
+  {
+   "spot": "iso_BB",
+   "hand": "88",
+   "expect": "check"
   }
  ]
 }
